@@ -1,0 +1,272 @@
+/* v2.8.51 — limited polish, preserve approved layouts. */
+.shc .planning-scope-title{font-size:14px;font-weight:600;padding:0 3px;margin:0}
+.shc .recurring-plans .planning-scope-segment{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;background:var(--cd);border:0;border-radius:99px;padding:4px!important;margin:0!important}
+.shc .planning-scope-segment::before{content:"";position:absolute;inset-block:4px;right:4px;width:calc(50% - 4px);background:var(--cd2);border-radius:99px;box-shadow:0 1px 3px #0003;transition:transform .25s ease;z-index:-1}
+.shc .planning-scope-segment:has(input[value=following]:checked)::before{transform:translateX(-100%)}
+.shc .planning-scope-segment label{margin:0!important;padding:0!important;border:0!important;background:transparent!important;min-width:0;cursor:pointer}
+.shc .planning-scope-segment label span{background:transparent!important;color:var(--mu)!important;font-weight:500;font-size:13px;min-height:44px;padding:8px 6px!important;border-radius:99px;line-height:1.5;transition:color .2s}
+.shc .planning-scope-segment label input:checked+span{color:var(--tx)!important;font-weight:650}
+.shc .planning-notices>summary,.shc .planning-filter-box>summary{display:flex!important;align-items:center;justify-content:space-between;gap:12px;list-style:none;cursor:pointer;color:var(--tx)!important;font-size:14px;font-weight:500;min-height:42px;padding:4px 0}
+.shc .planning-notices>summary::-webkit-details-marker,.shc .planning-filter-box>summary::-webkit-details-marker{display:none}
+.shc .planning-notices>summary::after,.shc .planning-filter-box>summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--mu);border-bottom:2px solid var(--mu);transform:rotate(45deg);flex:none;margin:0 4px 5px;transition:transform .2s ease}
+.shc .planning-notices[open]>summary::after,.shc .planning-filter-box[open]>summary::after{transform:rotate(225deg);margin-bottom:0}
+.shc .planning-batch-stage{display:grid!important;gap:12px}
+.shc .planning-batch-stage[hidden]{display:none!important}
+.shc .batch-selection>.planning-status{justify-self:start;background:var(--cd)!important;border-radius:99px;padding:6px 12px!important;color:var(--tx);margin:0!important}
+.shc .batch-selection .planning-slot-checks{border:0!important;background:var(--cd)!important;padding:4px 14px!important;border-radius:18px!important;margin:8px 0 0!important;gap:0!important;min-width:0;max-height:300px;overflow:auto}
+.shc .batch-selection .planning-slot-checks legend{font-size:14px;font-weight:600;padding:0 2px;margin-bottom:6px}
+.shc .batch-selection .planning-slot-checks .planning-check-row{background:transparent!important;border-radius:0!important;min-height:48px;margin:0!important;padding:10px 0!important;gap:12px;line-height:1.6;border-bottom:1px solid var(--bd)}
+.shc .batch-selection .planning-slot-checks .planning-check-row:last-child{border-bottom:0}
+.shc .batch-selection .planning-filter-box{padding:4px 14px!important;margin:0!important;border:0!important;background:var(--cd)!important;border-radius:18px}
+.shc .batch-selection .planning-filter-box[open]{padding-bottom:14px!important}
+.shc .batch-selection .planning-choice-list{margin:6px 0;gap:6px}
+.shc .batch-next,.shc .batch-submit{display:block!important;width:100%;margin:4px 0 0!important;min-height:46px}
+.shc .batch-next:disabled{opacity:.45;cursor:not-allowed}
+.shc .batch-details .planning-fields{margin:0!important}
+.shc .batch-details .batch-type-field{display:grid;gap:8px}
+.shc .batch-details .batch-type-field>b{font-size:14px;font-weight:500}
+.shc .batch-details .batch-type-field .planning-choice-list{background:var(--cd);border-radius:20px;padding:4px;margin:0;gap:4px!important}
+.shc .batch-details .batch-type-field .planning-choice{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--mu)!important;font-weight:500}
+.shc .batch-details .batch-type-field .planning-choice[aria-pressed=true]{background:var(--cd2)!important;color:var(--tx)!important;border-radius:16px;font-weight:600}
+.shc .batch-details .batch-type-single .planning-choice{background:transparent!important;color:var(--tx)!important;text-align:right;justify-content:flex-start;pointer-events:none}
+.shc .batch-details .batch-name-card{display:grid;gap:0!important;padding:4px 14px;background:var(--cd);border-radius:18px}
+.shc .batch-details .batch-name-card[hidden]{display:none!important}
+.shc .batch-details .batch-name-card label{background:transparent!important;border-radius:0!important;margin:0!important;padding:12px 0!important;min-height:46px;display:flex!important;align-items:center;justify-content:space-between;gap:12px}
+.shc .batch-details .batch-name-card label:first-child{border-bottom:1px solid var(--bd)}
+.shc .batch-details .batch-name-card input:not([type=checkbox]){width:56%!important;min-width:0;text-align:left!important;font-size:14px}
+.shc .batch-details .batch-name-card input[type=checkbox]{flex:none}
+.shc .batch-details label.batch-rate-card{display:flex!important;justify-content:space-between;align-items:center;gap:10px;background:var(--cd)!important;border-radius:18px!important;padding:14px!important;margin:0!important;font-size:13px}
+.shc .batch-details .batch-rate-card input{width:42%;min-width:0;text-align:left!important;font-size:14px}
+.shc .batch-details .batch-rate-note{margin:-4px 4px 0;font-size:12px;line-height:1.6}
+.shc .planning-day-card li.planning-empty{display:grid!important;place-items:center;min-height:56px;padding:14px 16px!important;margin:0!important;text-align:center;line-height:1.7}
+#app .gc.payment-filter-card{padding:0 16px;overflow:hidden;border-radius:var(--ui-radius);margin-bottom:8px}
+#payment-filter-value{font-size:13px;font-weight:500;color:var(--mu)}
+#payment-filter-value[data-status=pending]{color:var(--wa)}
+#payment-filter-value[data-status=confirmed]{color:var(--ok)}
+#payment-filter-value[data-status=void]{color:var(--er)}
+.shc .payment-filter-options .status-dot[data-status=confirmed]{background:var(--ok)}
+.shc .payment-filter-options .status-dot[data-status=void]{background:var(--er)}
+@media(prefers-reduced-motion:reduce){.shc .planning-scope-segment::before,.shc .planning-scope-segment label span,.shc .planning-notices>summary::after,.shc .planning-filter-box>summary::after{transition:none}}
+
+/* Payment tab: compact empty state, summary grid and aligned monthly history. */
+.owner-payment-overview,.owner-debt-grid,.payment-history-toolbar{display:contents}
+.payment-history-title{display:none}
+@media(min-width:768px){
+ #app .approval-queue-empty{background:var(--cd);border-radius:16px;padding:0 16px;justify-self:start;min-width:min(280px,100%)}
+ #app .approval-queue-empty p{padding:12px 0!important}
+ #app .owner-payment-overview{display:grid;grid-column:1/-1;gap:12px;min-width:0}
+ #app .owner-payment-overview>.owner-payment-register{justify-self:start;width:min(100%,330px);margin:0!important}
+ #app .owner-payment-overview>.owner-debt{margin:0!important}
+ #app .owner-debt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
+ #app .owner-debt-grid .owner-debt-row{min-width:0;align-items:center;margin:0;padding:12px;border:0;border-radius:14px;background:var(--bg)}
+ #app .owner-debt-grid .home-preview-item:not(.home-preview-extra){display:flex;min-width:0}
+ #app .owner-debt-grid .home-preview-item>.owner-debt-row{flex:1}
+ #app .owner-debt-grid .home-preview-more{grid-column:1/-1;justify-self:end;margin:0!important}
+ #app .owner-payment-overview>.owner-transfer{margin:0!important}
+ #app .payment-history-toolbar{display:flex;grid-column:1/-1;align-items:center;justify-content:space-between;gap:12px}
+ #app .payment-history-toolbar:not(:has(.payment-history-title)){justify-content:flex-end}
+ #app .payment-history-title{display:block;font-weight:600}
+ #app .payment-history-toolbar>.payment-filter-card{margin:0!important;width:auto;min-width:0;max-width:65%;overflow:visible}
+ #app .payment-history-toolbar .filter-trigger{gap:16px!important;min-height:44px}
+ #app #pl_rows{grid-column:1/-1;column-count:auto;display:block}
+ #app #pl_rows .mb{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}
+ #app #pl_rows .mb>.sr.pr{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:1fr auto auto;align-items:start;margin:0!important;min-width:0;gap:8px 10px}
+ #app #pl_rows .mb>.sr.pr>.pa,#app #pl_rows .mb>.sr.pr>.pit{grid-column:1/-1}
+ #app #pl_rows .mb>.sr.pr>.pa{align-self:end;margin-top:0}
+ #app #pl_rows .mb>.sr.pr>.pit[hidden]{display:none!important}
+ .desktop-status-popover.payment-filter-options .status-dot[data-status=confirmed]{background:var(--ok)}
+ .desktop-status-popover.payment-filter-options .status-dot[data-status=void]{background:var(--er)}
+}
+@media(min-width:1100px){
+ #app .owner-debt-grid:has(.home-preview-item:nth-child(3 of .home-preview-item)){grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+/* Unified wide-screen settings and report layout for both account roles. */
+.settings-pharmacies,.settings-display,.settings-support,.settings-support>section{display:contents}
+.owner-payment-heading{display:none}
+@media(min-width:768px){
+ #app .owner-payment-overview{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}
+ #app .owner-payment-overview>.owner-payment-heading{display:block;margin:0;font-size:15px}
+ #app .owner-payment-overview>.owner-payment-register{justify-self:end;grid-column:2}
+ #app .owner-payment-overview>.owner-debt,#app .owner-payment-overview>.owner-transfer,#app .owner-payment-overview>.card.mu:not(.owner-debt){grid-column:1/-1}
+ #app .owner-payment-overview>.owner-debt>h2{display:none}
+ #app #rep>.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
+ #app #rep>.cols>.c1,#app #rep>.cols>.c2{display:contents}
+ #app #rep>.cols>.c1>.gc{grid-column:1;grid-row:1;display:flex;flex-direction:column;justify-content:center;margin:0!important}
+ #app #rep>.cols>.c2>.kps{grid-column:2;grid-row:1;grid-template-columns:repeat(2,minmax(0,1fr));margin:0!important}
+ #app #rep>.cols>.c2>p{grid-column:2;grid-row:2;align-self:center;margin:0!important}
+ #app #rep>.cols>.c2>.rp-b{grid-column:1;grid-row:2;display:flex;gap:10px;align-self:center;margin:0!important}
+ #app #rep .rp-b>button{flex:1;min-width:0;margin:0!important}
+ #app #rep>.cols>.c2>.card.mu{grid-column:2;grid-row:1;display:grid;place-items:center;text-align:center;margin:0!important}
+ #app>.settings-pharmacies{display:grid;grid-column:1/-1;gap:12px}
+ #app .settings-pharmacy-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0;background:transparent;margin:0!important}
+ #app .settings-pharmacy-actions>.srow{padding:0 16px;border:0;border-radius:18px;background:var(--cd)}
+ #app .settings-pharmacies>#seg_ph_list{justify-self:start;width:min(100%,440px);margin:0!important}
+ #app .settings-pharmacies>.ph-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0!important;background:transparent;padding:0}
+ #app .settings-pharmacies>.ph-list>.srow{padding:12px 16px;border:0;border-radius:18px;background:var(--cd);min-width:0;flex-wrap:wrap}
+ #app .settings-pharmacies>.ph-list>p{grid-column:1/-1;justify-self:start;background:var(--cd);padding:14px 18px!important;border-radius:16px}
+ #app>.security-view{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
+ #app>.security-view>.sec{grid-column:1/-1;margin:2px 4px 0}
+ #app>.security-view>.security-card{margin:0!important;grid-template-rows:auto 1fr auto;align-content:start;min-width:0}
+ #app>.security-view>.security-card>.security-action{align-self:end}
+ #app>.security-view>.mg{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ #app>.security-view>.mg>.mr{grid-column:1;min-width:0;margin:0}
+ #app>.settings-display{display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
+ #app>.settings-display>.card{display:flex;flex-direction:column;justify-content:center;min-width:0;margin:0!important}
+ #app>.settings-display .sw{justify-content:center;gap:10px}
+ #app>.settings-display .fb{justify-content:space-between}
+ #app>.settings-support{display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
+ #app>.settings-support>section{display:flex;flex-direction:column;gap:10px;min-width:0}
+ #app>.settings-support>section>.gt{margin:0!important}
+ #app>.settings-support>section>.card{flex:1;margin:0!important;display:flex;flex-direction:column;justify-content:center}
+ #app>.settings-support>section>.card>button{align-self:start}
+ #app>.settings-support>.support-guides{display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ #app>.settings-support>.support-guides>.gt{grid-column:1/-1}
+ #app>.settings-support>.support-guides>.mr{margin:0}
+ #app>.settings-update{grid-column:1/-1;justify-self:center;width:min(100%,560px);text-align:center;margin:0!important;padding:24px}
+ #app>.settings-update>button{width:min(100%,320px);margin-top:6px}
+}
+@media(min-width:768px){
+ #app>.security-view>.security-card{display:flex;flex-direction:column;justify-content:flex-start}
+ #app>.security-view>.security-card>.security-action{margin-top:auto;width:100%}
+ #app>.security-view>.security-card>.security-email{overflow-wrap:anywhere}
+}
+
+/* Shared centered segmented controls and pharmacist-specific wide layouts. */
+.ph-shift-actions,.ph-receipts,.ph-receipt-history,.hours-layout,.hours-breakdown,.hours-history,.hours-month,.hours-month-cards{display:contents}
+@media(min-width:768px){
+ #app>.seg.pl,#app #ft_c>.seg.pl,#app #sh_kind_body>.seg.pl,#app #sft_c>.seg.pl,#app .settings-pharmacies>#seg_ph_list{grid-column:1/-1;justify-self:center;width:min(100%,600px);max-width:600px;margin-inline:auto!important}
+ #app .pharmacist-home-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #app .pharmacist-home-kpis:has(>.kp:nth-child(6)){grid-template-columns:repeat(3,minmax(0,1fr))}
+ #app .home-pharmacist{grid-template-areas:"calendar analysis" "upcoming due" "checkin checkin"}
+ #app .home-pharmacist>#home-due-work{grid-area:due;margin:0;min-width:0}
+ #app .home-pharmacist>#home-due-work>.gt{margin:0 0 10px}
+ #app .home-pharmacist:has(#home-due-work[hidden]){grid-template-areas:"calendar analysis" "upcoming checkin"}
+ #app .home-pharmacist:has(#home-due-work[hidden]):not(:has(.home-checkin)){grid-template-areas:"calendar analysis" "upcoming upcoming"}
+ #app .home-pharmacist:has(#home-due-work[hidden]):not(:has(.home-checkin)) #pl_list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+ #app .home-pharmacist:has(#home-due-work[hidden]):not(:has(.home-checkin)) #pl_list>.upcoming-more,#app .home-pharmacist:has(#home-due-work[hidden]):not(:has(.home-checkin)) #pl_list>.card.mu{grid-column:1/-1}
+ #app .home-pharmacist:not(:has(.home-upcoming)):has(#home-due-work[hidden]):not(:has(.home-checkin)){grid-template-areas:"calendar analysis"}
+ #app .home-pharmacist:has(#home-due-work:not([hidden])):not(:has(.home-checkin)){grid-template-areas:"calendar analysis" "upcoming due"}
+ #app .ph-shift-actions{display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
+ #app .ph-shift-actions>.ph-shift-register{display:contents}
+ #app .ph-shift-actions>.ph-shift-register>.srow,#app .ph-shift-actions>.gc{margin:0!important;border:0;background:var(--cd);border-radius:18px;padding:0 16px;min-width:0}
+ #app .ph-shift-actions>.gc:not(.ph-shift-register)>button{min-height:52px}
+ #app #sh_kind_body>.gc.recon-entry,#app>.gc.recon-entry{max-width:600px;justify-self:center;width:100%}
+ #app .ph-receipts{display:grid;grid-column:1/-1;gap:12px}
+ #app .ph-receipt-kpis{grid-template-columns:repeat(3,minmax(0,1fr));margin:0!important}
+ #app #ft_c .ph-receipt-kpis>.kp:last-child:nth-child(odd){grid-column:auto}
+ #app .ph-receipt-register{justify-self:end;width:min(100%,330px);margin:0!important}
+ #app .ph-receipt-history{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+ #app .ph-receipt-history>.gt{grid-column:1;grid-row:1;margin:0!important}
+ #app .ph-receipt-history>p{grid-column:1;grid-row:2;margin:0!important}
+ #app .ph-receipt-history>.payment-history-toolbar{grid-column:2;grid-row:1/span 2}
+ #app .ph-receipt-history>.payment-history-toolbar>.payment-filter-card{max-width:none}
+ #app .ph-receipt-history>#pl_rows{grid-column:1/-1;margin-top:8px}
+ #app .sub-summary-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
+ #app .sub-summary-layout>.c1,#app .sub-summary-layout>.c2{display:flex;flex-direction:column;gap:10px;min-width:0}
+ #app .sub-summary-layout>.c1>*,#app .sub-summary-layout>.c2>*{margin:0!important}
+ #app .sub-summary-layout>.c2{background:var(--cd);border-radius:18px;padding:14px}
+ #app .sub-summary-layout #sub_l .gc{margin:0!important}
+ #app>.hours-layout{display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
+ #app .hours-layout>.hours-kpis{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));margin:0!important}
+ #app .hours-layout>.hours-kpis:has(>.kp:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}
+ #app .hours-layout>.hours-chart{margin:0!important;min-width:0}
+ #app .hours-breakdown{display:flex;flex-direction:column;gap:10px;min-width:0}
+ #app .hours-breakdown>.gt{margin:0!important}
+ #app .hours-breakdown>.gc{flex:1;margin:0!important;justify-content:center;display:flex;flex-direction:column}
+ #app .hours-history{display:grid;grid-column:1/-1;gap:12px}
+ #app .hours-history>.gt{margin:0!important}
+ #app .hours-month{display:grid;gap:6px}
+ #app .hours-month>.mh{margin:0}
+ #app .hours-month-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ #app .hours-month-cards>.sr{margin:0!important;min-width:0}
+}
+@media(min-width:1100px){
+ #app .pharmacist-home-kpis:not(:has(>.kp:nth-child(6))){grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+
+/* Final alignment refinements — wide screens only. */
+.sub-report-layout,.sub-report-chart{display:contents}
+@media(min-width:768px){
+ #app #rep>.cols{grid-template-rows:auto minmax(0,1fr) auto auto;row-gap:12px}
+ #app #rep>.cols>.c1>.gc{grid-row:1;align-self:start;justify-content:start}
+ #app #rep>.cols>.c2>.kps{grid-row:1/span 3;align-self:stretch}
+ #app #rep>.cols>.c2>.rp-b{grid-row:3;align-self:end}
+ #app #rep>.cols>.c2>p{grid-row:4}
+ #app #rep>.cols:not(:has(.rp-b)){grid-template-rows:auto;align-items:start}
+ #app #rep>.cols:not(:has(.rp-b))>.c2>.card.mu{grid-row:1;align-self:start}
+ #app .ph-receipt-register{justify-self:start}
+ #app .hours-history{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ #app .hours-history>.gt{grid-column:1/-1}
+ #app .hours-month{background:var(--cd);border-radius:18px;padding:14px;gap:8px;align-self:stretch;align-content:start}
+ #app .hours-month>.mh{padding:0 2px 6px}
+ #app .hours-month-cards{grid-template-columns:minmax(0,1fr)}
+ #app .hours-month-cards>.sr{background:var(--bg);border-radius:14px}
+ #app .sub-report-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto 1fr auto;gap:12px;align-items:start}
+ #app .sub-report-chart{display:block;grid-column:2;grid-row:1/span 3;min-width:0;align-self:stretch}
+ #app .sub-report-chart>.card{height:100%;box-sizing:border-box;margin:0!important}
+ #app .sub-report-filter{grid-column:1;grid-row:1;margin:0!important}
+ #app .sub-report-export{grid-column:1;grid-row:3;align-self:end;margin:0!important;width:100%}
+ #app .sub-transaction-register{max-width:330px;margin-inline-end:auto!important}
+ #app .sub-transaction-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;background:transparent;padding:0!important}
+ #app .sub-transaction-grid>.lr{display:flex;flex-direction:column;gap:8px;min-width:0;background:var(--cd);border:0!important;border-radius:18px;padding:14px 16px}
+ #app .sub-transaction-grid>.lr>.lt{flex-wrap:wrap}
+ #app .sub-transaction-grid>.lr>.fb{margin-top:auto;padding-top:4px}
+ #app .sub-transaction-grid>p{grid-column:1/-1;background:var(--cd);border-radius:16px;padding:14px!important}
+}
+
+/* Pharmacy cards: role status opposite title, full-width action row. */
+#app .ph-list>.ph-active-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;align-items:start;padding-block:14px}
+#app .ph-active-card>.ph-color{align-self:start;margin-top:4px}
+#app .ph-active-card>.ph-row-main{display:block;min-width:0}
+#app .ph-active-card .ph-row-title{display:flex;justify-content:space-between;gap:8px;flex-wrap:nowrap}
+#app .ph-active-card .ph-row-title>b{min-width:0;overflow-wrap:anywhere}
+#app .ph-active-card .ph-row-text{display:block;width:100%}
+#app .ph-active-card .ph-row-text>small{display:block;white-space:normal;margin-top:5px}
+#app .ph-active-card>.ph-card-actions{grid-column:1/-1;display:flex;gap:8px}
+#app .ph-card-actions>.chipb{flex:1;min-height:44px;border:1px solid color-mix(in srgb,var(--pr) 40%,transparent);border-radius:12px;background:var(--bg);color:var(--pr);padding:8px 10px;text-align:center}
+@media(max-width:767px){
+ #app .ph-list:has(>.ph-active-card){display:grid;gap:10px;background:transparent;padding:0}
+ #app .ph-list>.ph-active-card{background:var(--cd);border-radius:18px;padding:14px 16px!important;border:0!important}
+}
+
+/* Admin center uses the same surfaces, typography and spacing as other panels. */
+#app #adm{grid-column:1/-1;min-width:0}
+.admin-center{display:grid;gap:12px;min-width:0}
+.admin-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.admin-top h2{margin:0 0 4px}
+.admin-navigation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.admin-navigation button{min-width:0;min-height:44px;background:var(--cd)!important;color:var(--tx)!important;border:0!important;box-shadow:none!important;border-radius:14px!important;font-size:13px}
+.admin-navigation button.on{background:var(--pr)!important;color:white!important}
+.admin-center>.gt{margin:4px 0}
+.admin-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.admin-kpis>.kp{min-width:0;overflow-wrap:anywhere}
+.admin-grid{display:grid;gap:10px}
+.admin-item{display:flex;flex-direction:column;gap:8px;min-width:0;overflow-wrap:anywhere}
+.admin-item p{white-space:pre-wrap;margin:0}
+.admin-item .lt{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.admin-item .admin-action{margin-top:auto}
+.admin-inline{display:flex;flex-wrap:wrap;gap:8px;color:var(--mu);font-size:13px}
+.admin-form{display:grid;gap:12px}
+.admin-form label{display:grid;gap:6px}
+.admin-form input,.admin-form select,.admin-form textarea{width:100%;min-width:0;background:var(--bg);color:var(--tx);border:1px solid var(--bd);padding:10px;border-radius:12px;font:inherit}
+.admin-bar-list{display:grid;gap:12px}
+.admin-bar-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.admin-bar-track{grid-column:1/-1;height:7px;background:var(--bg);border-radius:99px;overflow:hidden}
+.admin-bar-track i{display:block;background:var(--pr);height:100%;border-radius:99px}
+.admin-growth{display:flex;align-items:end;gap:3px;height:160px;border-bottom:1px solid var(--bd);margin-bottom:8px}
+.admin-growth>div{flex:1;min-width:0;height:100%;display:flex;align-items:end}
+.admin-growth i{width:100%;background:var(--pr);border-radius:4px 4px 0 0}
+@media(min-width:768px){
+ .admin-navigation{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .admin-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .admin-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admin-overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .admin-overview .admin-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admin-item{height:100%;box-sizing:border-box}
+}
+@media(min-width:1100px){.admin-navigation{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.admin-growth>div{flex-direction:column;justify-content:end}
+.admin-growth i{flex:none}
+.admin-growth .growth-owner{background:var(--mu)}
+.admin-growth .growth-ph{background:var(--pr)}

@@ -1,0 +1,134 @@
+/* 2.8.50 — scoped planning presentation, no changes to ledger rules */
+#app .gc.shift-filter-card{margin-top:28px;margin-bottom:8px}
+#app .shift-filter-card + .gt{margin-top:8px}
+.shc .planning-category-view>section.card:not(.planning-calendar),.shc .planning-category-view .planning-day-card{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0 0 16px!important}
+.shc .planning-category-view>section>h3,.shc .planning-category-view>section>.ml,.shc .planning-category-view [data-request-group]>h3{font-size:14px;font-weight:500;color:var(--mu);margin:0 4px 8px}
+.shc .planning-category-view>section:has([data-active-plans])>.ml,.shc .planning-category-view .planning-substitute-section>h3,.shc .planning-due-section>h3,.shc .planning-category-view section:has([data-pending-count])>.planning-head{display:none}
+.shc .planning-category-view .planning-group-empty{display:none!important}
+.shc .planning-category-view ul{padding:0;margin:0;list-style:none;display:grid;gap:8px}
+.shc .planning-category-view .planning-request-card,.shc .planning-category-view .planning-occurrence-card,.shc .planning-category-view .planning-sub-list>.planning-sub-row{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important}
+.shc .recurring-plans button.planning-request-preview{display:grid!important;grid-template-columns:minmax(0,1fr) auto 14px;align-items:center;gap:10px;text-align:right;width:100%;padding:14px!important;min-height:72px;background:var(--cd)!important;border:none!important;box-shadow:none!important;border-radius:18px!important;color:var(--tx)!important;margin:0!important;font-weight:400!important}
+.shc .planning-request-preview>span:not(.planning-chevron){display:grid;gap:4px;min-width:0;align-content:center}
+.shc .planning-request-preview>span:nth-child(2){justify-items:end;text-align:left}
+.shc .planning-request-preview b{font-size:14px;color:var(--tx)!important;font-weight:600!important}
+.shc .planning-request-preview .mu{font-weight:400!important;font-size:13px;line-height:1.65;text-align:right;overflow-wrap:anywhere}
+.shc .recurring-plans .planning-status{border:none!important;background:transparent!important;padding:0!important;font-size:13px;font-weight:500;line-height:1.5}
+.shc .planning-request-preview .planning-status{overflow-wrap:anywhere;max-width:110px}
+.planning-chevron{display:block!important;flex:none;width:8px;height:8px;border-left:2px solid var(--mu);border-bottom:2px solid var(--mu);transform:rotate(45deg);margin:auto}
+.shc .planning-modal .planning-request-detail{padding:0!important;background:transparent!important;display:grid;gap:12px}
+.shc .planning-modal .planning-request-detail[hidden]{display:none!important}
+.shc .planning-modal .planning-summary-rows.gc,.shc .planning-modal .planning-slot-summary{background:var(--cd)!important;border:0!important;padding:4px 14px!important;border-radius:18px!important;margin:0!important;gap:0!important}
+.shc .planning-modal .planning-summary-row{min-height:44px!important;gap:12px;padding:10px 0!important}
+.shc .planning-modal .planning-summary-row .v,.shc .planning-modal .planning-detail-row b{font-size:14px;font-weight:500!important;text-align:left;unicode-bidi:isolate}
+.shc .planning-modal .planning-summary-row .k,.shc .planning-modal .planning-detail-row span{font-size:13px;font-weight:400}
+.shc .planning-modal .planning-detail-row{min-height:42px;padding:10px 0}
+.shc .planning-modal .planning-sub-row{background:var(--cd);padding:14px;border-radius:18px}
+.shc .planning-modal .planning-detail-heading{font-size:14px;color:var(--mu);font-weight:500;margin:8px 4px 0}
+.shc .planning-modal .planning-card-actions,.shc .planning-modal .planning-row-actions{margin-top:8px;gap:8px}
+.shc .planning-modal .planning-card-actions>button,.shc .planning-modal .planning-row-actions>button{margin:0!important;min-height:44px}
+.shc .planning-modal .planning-request-detail>button{width:100%;margin:0!important}
+.shc .planning-modal .planning-status{justify-self:start}
+.shc .planning-category-view .planning-notices{background:var(--cd);border-radius:18px;padding:12px 14px;margin:0 0 10px!important}
+.shc .planning-category-view .planning-notices summary{color:var(--tx);font-weight:500}
+.shc .planning-category-view .planning-substitute-section>button{width:100%;margin:0 0 12px!important}
+.shc .planning-category-view .planning-sub-filter{margin:8px 0 12px!important;gap:8px}
+.shc .planning-category-view .planning-sub-filter button{border:0!important;background:transparent!important;color:var(--pr)!important;font-size:13px;padding:8px!important;box-shadow:none!important}
+.shc .planning-category-view .planning-calendar{padding:12px!important;background:var(--cd)!important;border-radius:18px;margin-bottom:16px}
+.shc .planning-empty-card,.shc .planning-empty{display:block;background:var(--cd);color:var(--mu);border-radius:18px;padding:16px;text-align:center;font-size:14px;line-height:1.7}
+.shh .planning-back{width:32px;height:32px;min-width:32px;right:0;top:12px}
+.shh .planning-back svg{width:20px;height:20px}
+.shh .planning-back:active{opacity:.65}
+#app button.upcoming-summary,.shc button.upcoming-summary{display:grid!important;grid-template-columns:minmax(0,1fr) auto 16px;align-items:center;gap:10px;width:100%;padding:15px 16px!important;margin:0 0 9px!important;border:0!important;box-shadow:none!important;background:var(--cd)!important;color:var(--tx)!important;border-radius:20px!important;text-align:right}
+.upcoming-main,.upcoming-amount{display:grid;gap:4px;min-width:0}
+.upcoming-main b,.upcoming-amount b{font-weight:600;font-size:15px;color:var(--tx)}
+.upcoming-main small,.upcoming-amount small{font-weight:400;font-size:12px;white-space:normal}
+.upcoming-amount{text-align:left}
+#app .upcoming-more{padding:0 16px;margin-top:10px;margin-bottom:22px}
+.recon-preview{display:grid;gap:12px}
+.shc .recon-preview>.gc{padding:0 14px;margin:0!important}
+.recon-preview>.mu{font-size:13px;line-height:1.8;margin:0 4px}
+.shc .recon-preview .recon-select{width:auto!important;min-width:0;gap:10px!important;color:var(--pr)!important}
+.shc .recon-preview .srow{justify-content:space-between}
+.recon-preview>#recon_load{width:100%;margin:0}
+.recon-preview>#recon_result:empty{display:none}
+.planning-due-card{background:var(--cd);border-radius:18px;padding:14px 16px;margin:0 0 10px;display:grid;gap:8px}
+.planning-due-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.planning-due-head b{font-size:14px;font-weight:600}
+.planning-due-state{font-size:12px;color:var(--wa);font-weight:500}
+.planning-due-card .planning-row-actions{margin:4px 0 0;gap:8px}
+.planning-due-card .planning-row-actions button{margin:0!important;min-height:44px}
+.planning-due-card .mu{font-size:13px}
+#home-due-work{margin-bottom:18px}
+#home-due-work[hidden]{display:none!important}
+.shc .planning-category-view [data-series-end]{background:var(--cd);border-radius:18px;padding:14px}
+.shc .planning-category-view [data-series-end] button{margin-top:10px}
+@media(max-width:360px){.shc .recurring-plans button.planning-request-preview{gap:7px;padding:12px!important}.shc .planning-request-preview .planning-status{max-width:82px}.upcoming-main small{font-size:11px}}
+/* Same compact treatment for incoming replacement cards, when managed by their own sheet. */
+#incoming-substitutes button.planning-request-preview{display:grid!important;grid-template-columns:minmax(0,1fr) auto 14px;align-items:center;gap:10px;text-align:right;width:100%;padding:14px!important;min-height:70px;background:var(--bg)!important;border:0!important;border-radius:16px!important;box-shadow:none!important;color:var(--tx)!important}
+#incoming-substitutes .planning-request-detail[hidden]{display:none!important}
+#incoming-substitutes .planning-request-preview>span:not(.planning-chevron){display:grid;gap:4px;text-align:right}
+.shc .planning-category-view .planning-sub-list,.shc .planning-category-view .planning-due-section{margin-top:0}
+.shc .planning-category-view section:has([data-series-end]):not(:has([data-series-end]:not([hidden]))){display:none}
+.recurring-plans .planning-request-detail[hidden],.planning-due-card form[hidden]{display:none!important}
+#home-planning-detail[hidden]{display:none!important}
+
+/* Wide-screen approval page and anchored status filters; mobile keeps its sheet. */
+.approval-actions,.approval-queue,.shift-history-toolbar{display:contents}
+.approval-queue-more,.shift-history-title{display:none}
+@media (min-width:768px){
+ #app>.approval-actions{display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
+ #app>.approval-actions>.gc{margin:0!important;display:flex;flex-direction:column;justify-content:center}
+ #app>.approval-queue{display:grid;grid-column:1/-1;gap:8px;min-width:0}
+ #app>.approval-queue>.gt{margin:0!important}
+ #app .approval-queue-empty{background:transparent;margin:0!important;justify-self:start;padding:0 6px}
+ #app .approval-queue-empty p{padding:4px 0!important}
+ #app .approval-queue-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:0!important;background:transparent;margin:0!important}
+ #app .approval-queue-grid>.lr{display:flex;flex-direction:column;min-width:0;padding:14px!important;border:0!important;background:var(--cd);border-radius:18px;gap:6px}
+ #app .approval-queue-grid>.lr:nth-child(n+4){display:none}
+ #app .approval-queue-grid>.lr .fb{margin-top:auto;padding-top:8px;flex-wrap:wrap}
+ #app .approval-queue-grid>.lr .lt{flex-wrap:wrap}
+ #app .approval-queue-more{display:block;margin:0!important;justify-self:end;max-width:100%}
+ #app .shift-history-toolbar{display:flex;grid-column:1/-1;align-items:center;justify-content:space-between;gap:12px;margin-top:4px}
+ #app .shift-history-title{display:block;font-weight:600}
+ #app .shift-history-toolbar .shift-filter-card{margin:0!important;width:auto;min-width:0;max-width:65%;overflow:visible}
+ #app .shift-history-toolbar .filter-trigger{gap:16px!important;min-height:44px}
+ #app .filter-trigger .filter-value-wrap svg{transform:rotate(-90deg)}
+ #app #sl_rows .mb{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-count:auto;gap:10px;align-items:stretch}
+ #app #sl_rows .mb>.sr{margin:0!important;min-width:0}
+ #app #sl_rows .mb>.shift-work{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start}
+ #app #sl_rows .mb>.shift-work>.sba{grid-column:1/-1;align-self:end}
+ #app #sl_rows .mb>.shift-work:has(.sba){grid-template-rows:1fr auto}
+ .desktop-status-popover{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(280px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;padding:6px 14px;border:1px solid var(--bd);border-radius:16px;background:var(--cd);color:var(--tx);box-shadow:0 10px 32px #0003;direction:rtl;animation:status-pop-in .16s ease-out}
+ .desktop-status-popover .filter-option{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;border:0!important;background:transparent!important;color:var(--tx)!important;box-shadow:none!important;padding:8px 0!important;text-align:right}
+ .desktop-status-popover .filter-option:not(:last-child){border-bottom:1px solid var(--bd)!important;border-radius:0}
+ .desktop-status-popover .filter-option:hover{background:var(--bg)!important}
+ @keyframes status-pop-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+ @media(prefers-reduced-motion:reduce){.desktop-status-popover{animation:none}}
+}
+
+/* Consistent disclosure controls: down when closed, up when expanded. */
+.payment-detail-toggle{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;min-width:98px}
+.payment-detail-chevron{flex:none;transition:transform .2s ease}
+.payment-detail-toggle[aria-expanded=true] .payment-detail-chevron{transform:rotate(180deg)}
+@media(prefers-reduced-motion:reduce){.payment-detail-chevron{transition:none}}
+@media(min-width:768px){
+ #app .recurring-plans>.planning-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0;background:transparent;overflow:visible;border-radius:0}
+ #app .recurring-plans>.planning-menu button.mr{position:relative;display:grid!important;grid-template-columns:1fr auto;grid-template-rows:auto auto;align-items:center;align-content:start;gap:10px!important;min-height:128px;padding:16px!important;border:0!important;border-radius:18px!important;background:var(--cd)!important;text-align:right}
+ #app .recurring-plans>.planning-menu button.mr .ic{grid-row:1;grid-column:1;justify-self:start;width:34px;height:34px;border-radius:10px;background:color-mix(in srgb,var(--pr) 10%,var(--cd));color:var(--pr)}
+ #app .recurring-plans>.planning-menu button.mr .tx{grid-row:2;grid-column:1/-1}
+ #app .recurring-plans>.planning-menu button.mr .tx small{display:block;white-space:normal;margin-top:5px}
+ #app .recurring-plans>.planning-menu button.mr .chv{grid-row:1;grid-column:2;justify-self:end}
+ #app .recurring-plans>.planning-menu button.mr .planning-menu-count{position:absolute;top:18px;inset-inline-start:58px}
+ #app .recurring-plans>.planning-menu button.planning-register-row{display:flex!important;grid-column:1/-1;justify-content:center!important;min-height:56px;padding:12px!important;background:var(--pr)!important;color:white!important}
+ #app .recurring-plans>.planning-menu button.planning-register-row .plus{background:transparent;color:white}
+ #app .recurring-plans>.planning-menu button.mr:hover{filter:brightness(.97)}
+ /* Keep scrolling native but remove heavy white rails and arrow buttons. */
+ .shp{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--mu) 45%,transparent) transparent}
+ .shp::-webkit-scrollbar{width:6px}
+ .shp::-webkit-scrollbar-track{background:transparent;margin-block:12px}
+ .shp::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--mu) 45%,transparent);border-radius:999px}
+ .shp::-webkit-scrollbar-button{display:none}
+}
+@media(min-width:1100px){
+ #app .recurring-plans>.planning-menu{grid-template-columns:repeat(3,minmax(0,1fr))}
+}

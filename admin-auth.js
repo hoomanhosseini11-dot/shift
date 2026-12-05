@@ -1,0 +1,17 @@
+// Independent management session; never shares the ordinary app storage key.
+if(location.origin!=='https://app.pharmashift.ir'||window.pharmaShiftStaging?.url!=='https://xzdshyqcmmponlltwsfl.supabase.co'||!window.pharmaShiftStaging?.key?.startsWith('sb_publishable_')){document.querySelector('#admin-app').textContent='این نسخه فقط روی دامنه رسمی فارماشیفت قابل اجراست.';throw new Error('Production origin and configuration required');}
+const sb=supabase.createClient(window.pharmaShiftStaging.url,window.pharmaShiftStaging.key,{auth:{storageKey:'pharmashift-management-session',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+let S={me:null,at:'overview'};
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fa=s=>String(s).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)),pn=n=>Number(n).toLocaleString('fa-IR'),fmt=n=>pn(n/10),RL=()=> 'تومان',fd=d=>new Date(d).toLocaleDateString('fa-IR');
+const tile=(l,v,sub)=>'<div class="card kp"><span>'+l+'</span><b>'+v+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</div>';
+function msg(t){$('#msg').textContent=t}
+function fail(){msg('عملیات انجام نشد. لطفاً دوباره تلاش کنید.')}
+function openSheet(title,html){closeSheet();const d=document.createElement('dialog');d.id='admin-dialog';d.innerHTML='<h3>'+esc(title)+'</h3>'+html+'<button type="button" onclick="closeSheet()">بستن</button>';document.body.append(d);d.showModal()}
+function closeSheet(){const d=$('#admin-dialog');if(d){d.close();d.remove()}}
+function askYes(title,body,label,action){if(confirm(title+'\n'+body))action()}
+function adminLoginView(){S={me:null,at:'overview'};closeSheet();$('#admin-app').innerHTML='<form class="card admin-login" id="admin-login"><h1>ورود مدیریت فارماشیفت</h1><label>نام کاربری<input id="admin-user" dir="ltr" autocomplete="username" required></label><label>رمز عبور<input id="admin-pass" type="password" dir="ltr" autocomplete="current-password" required></label><button class="p" type="submit">ورود</button></form>';$('#admin-login').addEventListener('submit',adminLogin)}
+async function adminLogin(e){e.preventDefault();const b=e.target.querySelector('button');if(b.disabled)return;b.disabled=true;msg('');try{const u=fa($('#admin-user').value).trim().toLowerCase();if(!/^[a-z0-9][a-z0-9_.-]{2,63}$/.test(u))return fail();const {data,error}=await sb.auth.signInWithPassword({email:u+'@admin.shiftapp.app',password:$('#admin-pass').value});if(error||!data.session)return msg('نام کاربری یا رمز عبور نادرست است.');await adminEnter(data.session)}catch(e){fail()}finally{b.disabled=false}}
+async function adminEnter(session){const {data,error}=await sb.rpc('ps_admin_access');if(error||data!==true){await sb.auth.signOut({scope:'local'});adminLoginView();return msg('دسترسی مدیریت برقرار نشد.')}S={me:{id:session.user.id,is_admin:true},at:'overview'};$('#admin-app').innerHTML='<header class="admin-header"><h1>پنل ادمین فارماشیفت</h1><button onclick="adminLogout()">خروج از مدیریت</button></header><div id="adm"></div>';await admLoad()}
+async function adminLogout(){S={me:null,at:'overview'};await sb.auth.signOut({scope:'local'});adminLoginView();msg('')}
+async function adminStart(){adminLoginView();const {data}=await sb.auth.getSession();if(data?.session)await adminEnter(data.session);sb.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){adminLoginView()}})}
