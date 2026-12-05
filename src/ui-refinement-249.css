@@ -1,0 +1,55 @@
+/* 2.8.49 — isolated visual layer; remove this link to revert styling. */
+:root{--ui-gap:12px;--ui-row:52px;--ui-radius:18px}
+#app .gc,#app .card,.shc .gc,.shc .card{margin-bottom:var(--ui-gap)}
+#app .gc .srow:last-child,.shc .gc .srow:last-child{border-bottom:0}
+#app .gc .srow:not(.sg),.shc .gc .srow:not(.sg){min-height:var(--ui-row)}
+#app .srow b,.shc .srow b{font-weight:600}
+#app .mr .tx b,.planning-menu .tx b{font-weight:600}
+#app .mr .tx small,.planning-menu .tx small{font-weight:400}
+#app .gc .clean-row,.shc .gc .clean-row{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;width:100%;min-height:52px;padding:10px 0!important;margin:0!important;border:0!important;box-shadow:none!important;background:transparent!important;color:var(--tx)!important;font-weight:500;text-align:right;border-radius:0!important}
+#app .shift-filter-card,.shc .shift-filter-options{padding:0 16px;overflow:hidden;border-radius:var(--ui-radius)}
+.filter-value-wrap,.filter-option-name{display:flex;align-items:center;gap:10px;min-width:0}
+.filter-value-wrap svg,.row-chevron{color:var(--mu);flex:none;display:flex}
+#shift-filter-value{font-size:13px;font-weight:500;color:var(--mu)}
+#shift-filter-value[data-status=pending]{color:var(--wa)}#shift-filter-value[data-status=confirmed]{color:var(--bl)}#shift-filter-value[data-status=settled]{color:var(--ok)}#shift-filter-value[data-status=rejected]{color:var(--er)}
+.shc .gc .filter-option:not(:last-child){border-bottom:1px solid var(--bd)!important}
+.filter-tick{width:24px;text-align:center;color:var(--pr);font-size:20px;flex:none}
+.status-dot{width:9px;height:9px;border-radius:50%;background:var(--mu);flex:none}
+.status-dot[data-status=pending]{background:var(--wa)}.status-dot[data-status=confirmed]{background:var(--bl)}.status-dot[data-status=settled]{background:var(--ok)}.status-dot[data-status=rejected]{background:var(--er)}
+#app .planning-menu{display:block;background:var(--cd);border-radius:var(--ui-radius);padding:0 14px;overflow:hidden;margin-bottom:12px}
+#app .planning-menu button.mr{display:flex!important;justify-content:flex-start!important;align-items:center;gap:12px;width:100%;min-height:58px;padding:10px 0!important;margin:0!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:var(--tx)!important;text-align:right}
+#app .planning-menu button.mr:not(:last-child){border-bottom:1px solid var(--bd)!important}
+#app .planning-menu .ic{display:none}
+#app .planning-menu .tx{flex:1;min-width:0}
+#app .planning-menu .chv{color:var(--mu)}
+#app .planning-menu .tx b{color:var(--tx)}
+#app .planning-menu .tx small{color:var(--mu)}
+#app .ui-back,.shh .planning-back{display:grid;place-items:center;width:42px;height:42px;min-height:0;border:0!important;border-radius:50%;background:var(--cd2)!important;color:var(--tx)!important;box-shadow:none!important;padding:0;pointer-events:auto}
+.shh .planning-back{right:2px;top:12px}
+.shb{backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);background:rgba(0,0,0,.45)}
+.shc{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+.recurring-plans .planning-days label{display:grid!important;place-items:center;min-width:0;border:0!important;padding:0!important}
+.recurring-plans .planning-days span,.planning-modal .planning-days span{width:100%;max-width:42px;aspect-ratio:1/1;height:auto!important;border-radius:50%!important;box-sizing:border-box;min-height:0!important}
+.planning-modal .recurring-inputs label:has(input:not([type=checkbox]):not(.planning-native)){display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;padding:8px 0!important}
+.planning-modal .recurring-inputs label input:not([type=checkbox]):not(.planning-native){width:53%;min-width:0;background:transparent!important;border:0!important;padding:8px 0!important;text-align:left;color:var(--tx)}
+.planning-modal .recurring-inputs label:has(input[type=checkbox]){justify-content:space-between;flex-direction:row;padding:10px 0!important}
+#app input[type=checkbox]:not(.planning-days input),.shc input[type=checkbox]:not(.planning-days input){appearance:none;-webkit-appearance:none;width:22px;height:22px;min-width:22px;border:1.5px solid var(--mu);border-radius:6px;background:transparent;display:inline-grid;place-content:center;vertical-align:middle;padding:0;margin:0;cursor:pointer}
+#app input[type=checkbox]:checked:not(.planning-days input),.shc input[type=checkbox]:checked:not(.planning-days input){background:var(--pr);border-color:var(--pr)}
+#app input[type=checkbox]:checked:not(.planning-days input)::after,.shc input[type=checkbox]:checked:not(.planning-days input)::after{content:"✓";font-size:16px;line-height:1;color:white}
+input[type=checkbox]:focus-visible,.clean-row:focus-visible,.planning-menu button:focus-visible{outline:2px solid var(--pr);outline-offset:3px}
+.custom-color input[type=range]{appearance:none;-webkit-appearance:none;direction:ltr;height:26px;background:transparent;border:0;padding:0;box-shadow:none;width:100%}
+.custom-color #color-h{--track:linear-gradient(to right,red,#ff0,#0f0,#0ff,#00f,#f0f,red)}
+.custom-color input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:99px;background:var(--track)}
+.custom-color input[type=range]::-moz-range-track{height:10px;border-radius:99px;background:var(--track)}
+.custom-color input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:24px;height:24px;border:2px solid white;border-radius:50%;background:#fff;box-shadow:0 1px 5px #0005;margin-top:-7px}
+.custom-color input[type=range]::-moz-range-thumb{width:22px;height:22px;border:2px solid white;border-radius:50%;background:#fff;box-shadow:0 1px 5px #0005}
+#color-hex{direction:ltr;unicode-bidi:isolate;font-family:Arial,sans-serif;font-variant-numeric:tabular-nums}
+.custom-color label{font-weight:500;padding:8px 0}
+@media(prefers-reduced-motion:reduce){.shb{transition:none}}
+#app .planning-menu .ic{display:grid;place-items:center;width:28px;height:28px;border-radius:0;background:transparent;color:var(--mu);flex:none}
+#app .planning-menu .ic svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#app .planning-menu [data-menu-icon=plus] .ic{color:var(--pr)}
+#app .gc .srow.add .plus{width:34px;height:34px;flex:none}
+#app .gc .srow.add{gap:10px;padding-block:8px}
+#app .gc .srow input:not([type=checkbox]):not([type=range]):not([type=color]):not([type=hidden]),.shc .gc .srow input:not([type=checkbox]):not([type=range]):not([type=color]):not([type=hidden]){min-width:0}
+.shc .planning-modal form label:has(input:not([type=checkbox]):not([type=hidden]):not(.planning-native)) input:not([type=checkbox]):not(.planning-native){background:transparent;border:0;box-shadow:none}

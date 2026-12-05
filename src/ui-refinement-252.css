@@ -1,0 +1,37 @@
+/* v2.8.52 — refinements scoped to the reviewed screens */
+html:has(.pfx),body:has(.pfx){background:var(--bg)!important}
+body:has(.pfx)::before{display:none!important}
+.ph-list .ph-row-title{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ph-list .ph-row-title .b{flex:none;font-size:11px;padding:2px 8px}
+.ph-list .ph-row-text{flex:1}
+.shc .batch-selection .planning-slot-checks.batch-card-list{display:grid!important;background:transparent!important;border:0!important;overflow:visible!important;max-height:none!important;padding:0!important;gap:8px!important;margin:0!important}
+.batch-card-list h3{font-size:14px;margin:4px 0}
+.shc .batch-slot-card{display:flex!important;align-items:center;justify-content:space-between;gap:10px;background:var(--cd)!important;border:1px solid transparent!important;border-radius:18px!important;padding:12px 14px!important;margin:0!important;min-height:64px;cursor:pointer;min-width:0}
+.shc .batch-slot-card:has(input:checked){border-color:var(--pr)!important}
+.shc .batch-slot-card>span{min-width:0;display:grid;gap:3px}
+.shc .batch-slot-card b{font-size:15px;color:var(--tx)}
+.shc .batch-slot-card small{font-size:12px;color:var(--mu);line-height:1.6}
+.shc .batch-slot-card input{flex:none;width:22px!important;height:22px!important;margin:0!important;accent-color:var(--pr)}
+.shc .batch-weekdays{border:0;padding:0;min-width:0;margin:8px 0}
+.shc .batch-weekdays label{margin:0!important;padding:0!important;background:transparent!important}
+.shc .batch-weekdays span{width:100%;height:auto!important;aspect-ratio:1;border-radius:50%!important}
+.shc .batch-start-row{display:flex!important;justify-content:space-between!important;width:100%;gap:8px;min-height:48px;margin:8px 0;color:var(--tx)!important}
+.shc .batch-start-value{margin-inline-start:auto;color:var(--pr);font-size:13px;text-align:end;min-width:0}
+.shc .batch-series-count{font-size:12px;margin:6px 0}
+.shc .start-picker{display:grid;gap:8px}
+.shc .planning-category-view .planning-sub-filter{display:grid!important;gap:9px!important;margin:8px 0 12px!important}
+.shc .planning-sub-filter .planning-sub-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:var(--cd);border-radius:99px;padding:4px;gap:2px}
+.shc .planning-sub-filter .planning-sub-tabs[hidden]{display:none!important}
+.shc .planning-category-view .planning-sub-filter .planning-sub-tabs button{background:transparent!important;color:var(--mu)!important;border:0!important;box-shadow:none!important;border-radius:99px;font-size:13px;min-height:38px;padding:5px!important}
+.shc .planning-category-view .planning-sub-filter .planning-sub-tabs button[aria-pressed=true]{background:var(--cd2)!important;color:var(--tx)!important;font-weight:700}
+.shc .recon-preview #recon_result{display:grid;gap:9px}
+.shc .recon-preview #recon_result h3{margin:12px 0 0;font-size:16px}
+.shc .recon-totals,.shc .recon-selection-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px}
+.shc .recon-selection-head{font-size:13px;padding:0}
+.shc .recon-month{font-weight:600;padding:5px 2px}
+.shc .recon-history-card .recon-card-main{flex:1}
+.shc .recon-history-card .recon-card-amount{text-align:left;flex:none}
+.shc .recon-empty{text-align:center;padding:16px 12px;margin:0}
+.shc .recon-match{padding:12px}
+.shc .recon-match p{margin:5px 0}
+@media(max-width:360px){.shc .recon-history-card{padding:9px!important;gap:6px}.shc .recon-card-amount b{font-size:13px}.shc .recon-card-main small{font-size:11px}}
