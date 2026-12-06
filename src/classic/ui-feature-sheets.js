@@ -33,7 +33,7 @@ function openEnt(id){
 function arGo(v){$('#a_r').value=v;segSet($('#seg_ar'),v=='pharmacist'?0:1)}
 function irGo(v){$('#ir').value=v;segSet($('#seg_ir'),v=='owner'?0:1)}
 function openNewPh(){S.npc=null;openSheet('داروخانهٔ جدید','<div class="gc"><div class="srow"><span class="k">نام</span><input id="np" placeholder="نام داروخانه"></div>'+npx()+'</div>'+colBlock('new',phDef(),'npPick')+hoursFields()+pharmacyNoteField('phase1_note')+'<button id="phase1_save" class="p wide" onclick="newPh()">ساخت داروخانه</button>');setTimeout(()=>$('#np')&&$('#np').focus(),380)}
-function openJoin(){openSheet('پیوستن با کد دعوت','<div class="gc"><div class="srow"><span class="k">کد</span><input id="ic" dir="ltr" placeholder="کد دعوت" autocapitalize="characters"></div></div><button class="p wide" onclick="joinPh()">پیوستن</button>');setTimeout(()=>$('#ic')&&$('#ic').focus(),380)}
+function openJoin(){const owner=S.me.role==='owner';S.npk='';openSheet('پیوستن با کد دعوت','<div class="gc"><div class="srow"><span class="k">کد</span><input id="ic" dir="ltr" placeholder="کد دعوت" autocapitalize="characters"></div>'+(owner?KROW('','npKind')+rateRow('join',0,true):'')+'</div>'+(owner?'<p class="mu">تعیین نرخ پایه و ساعات کاری بر عهده مؤسس است.</p>'+hoursFields({},'daily',true):'')+'<button class="p wide" onclick="joinPh()">پیوستن</button>');setTimeout(()=>$('#ic')&&$('#ic').focus(),380)}
 function openInv(){const isPh=S.me.role=='pharmacist';
  openSheet('ساخت کد دعوت',`<select id="ir" hidden>${isPh?'<option value="owner">owner</option>':''}<option value="pharmacist">pharmacist</option></select>
  <div class="gc"><div class="srow sg">${isPh?segHtml('seg_ir',[['owner','دعوت مؤسس'],['pharmacist','دعوت مسئول فنی']],'owner','irGo'):'<b>دعوت مسئول فنی</b>'}</div></div>

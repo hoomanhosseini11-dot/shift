@@ -12,10 +12,10 @@ function hoursPickTime(button){
  const options=n=>Array.from({length:n},(_,i)=>{const v=String(i).padStart(2,'0');return [v,v]});
  wheel(button.getAttribute('aria-label'),[{it:options(24),v:h},{it:options(60),v:m}],v=>{if(input.isConnected)hoursSetTime(input,v.join(':'));},true,true);
 }
-function hoursFields(weekly={},kind='daily'){
+function hoursFields(weekly={},kind='daily',required=S.me?.role==='owner'){
  const week=Object.fromEntries(hoursDays.map(d=>[d,weekly?.[d]||[]]));
  return `<div id="phase1_hours" data-week="${esc(JSON.stringify(week))}" ${kind==='24h'?'hidden':''}>
- <div class="gt">ساعات کاری داروخانه</div><div class="gc hours-picker">
+ <div class="gt">ساعات کاری داروخانه ${required?"*":"(اختیاری)"}</div><div class="gc hours-picker">
  <div class="hours-heading"><b>روزهای کاری</b><button type="button" class="hours-link" onclick="hoursSelectAll(this)">انتخاب همه</button></div>
  <div class="hours-days" role="group" aria-label="روزهای کاری">${hoursDays.map((d,i)=>`<button type="button" data-pick-day="${d}" aria-label="${workingDayNames[d]}" aria-pressed="false" onclick="hoursToggle(this)">${hoursLetters[i]}</button>`).join('')}</div>
  <p class="mu hours-count" data-hours-count aria-live="polite">۰ روز انتخاب شده</p>
@@ -35,12 +35,13 @@ function hoursRange(a,b){return /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(a)&&/^([0
 function hoursApply(button){const panel=button.closest('#phase1_hours');if(panel.querySelector('[data-hours-edit]'))return msg('ابتدا ویرایش روز را اعمال یا لغو کنید',1);const days=hoursSelection(panel),start=panel.querySelector('[data-bulk-start]'),end=panel.querySelector('[data-bulk-end]'),range=hoursRange(start.value,end.value);if(!days.length)return msg('حداقل یک روز را انتخاب کنید',1);if(!range)return msg('ساعت شروع و پایان معتبر و متفاوت وارد کنید',1);const week=hoursState(panel);if(days.some(d=>week[d]?.length>1)&&!confirm('بازه‌های قبلی روزهای انتخاب‌شده با یک بازه جایگزین شوند؟'))return;days.forEach(d=>week[d]=[range.slice()]);hoursRefresh(panel,week);hoursSetTime(start,'');hoursSetTime(end,'');panel.querySelectorAll('[data-pick-day]').forEach(b=>b.setAttribute('aria-pressed','false'));hoursCount(panel);msg('ساعات کاری اعمال شد');}
 function hoursEdit(button,day){const panel=button.closest('#phase1_hours'),week=hoursState(panel),row=button.closest('[data-summary-day]');if(panel.querySelector('[data-hours-edit]'))return msg('ابتدا ویرایش روز قبلی را اعمال یا لغو کنید',1);const [a,b]=week[day]?.[0]||['',''];row.insertAdjacentHTML('afterend',`<div class="hours-edit" data-hours-edit><b>ویرایش ${workingDayNames[day]}</b>${week[day]?.length>1?'<p class="mu">با ذخیره، بازه‌های قبلی این روز با یک بازه جایگزین می‌شوند.</p>':''}<div class="hours-time">${hoursTimeField('edit-start','ساعت شروع',a)}${hoursTimeField('edit-end','ساعت پایان',b)}</div><div class="hours-actions"><button type="button" class="p" onclick="hoursSaveDay(this,${day},false)">اعمال</button><button type="button" onclick="hoursSaveDay(this,${day},true)">تعطیل</button><button type="button" class="hours-link" onclick="this.closest('[data-hours-edit]').remove()">انصراف</button></div></div>`);}
 function hoursSaveDay(button,day,closed){const panel=button.closest('#phase1_hours'),edit=button.closest('[data-hours-edit]'),week=hoursState(panel),range=closed?null:hoursRange(edit.querySelector('[data-edit-start]').value,edit.querySelector('[data-edit-end]').value);if(!closed&&!range)return msg('ساعت شروع و پایان معتبر و متفاوت وارد کنید',1);week[day]=closed?[]:[range];hoursRefresh(panel,week);}
-function getPhase1Hours(kind){if(kind==='24h')return {};const panel=$('#phase1_hours');if(!panel)return null;if(panel.querySelector('[data-hours-edit]')||panel.querySelector('[data-bulk-start]').value||panel.querySelector('[data-bulk-end]').value)return null;const week=hoursState(panel);return Object.values(week).some(r=>r.length)?week:null;}
+function getPhase1Hours(kind){if(kind==='24h')return {};const panel=$('#phase1_hours');if(!panel)return undefined;if(panel.querySelector('[data-hours-edit]')||panel.querySelector('[data-bulk-start]').value||panel.querySelector('[data-bulk-end]').value)return undefined;const week=hoursState(panel);return Object.values(week).some(r=>r.length)?week:null;}
 function togglePhase1Hours(kind){const panel=$('#phase1_hours');if(panel)panel.hidden=kind==='24h';}
 async function phase1SavePh(prefix,id=null){
- const n=$(prefix==='np'?'#np':'#ep_n').value.trim(),kind=prefix==='np'?S.npk:S.epk,rate=num($('#'+prefix+'_hr').value)*K(),v=locVals(prefix);
- if(!n||!kind||!rate||!v)return msg('نام، نوع و نرخ پایه معتبر را وارد کنید',1);
- const hours=getPhase1Hours(kind);if(!hours)return msg('ساعات فعالیت را تکمیل و تغییرات را اعمال کنید',1);
+ const n=$(prefix==='np'?'#np':'#ep_n').value.trim(),kind=prefix==='np'?S.npk:S.epk,raw=$('#'+prefix+'_hr').value.trim(),rate=raw?num(raw)*K():null,v=locVals(prefix),required=id?!!membershipPh(id)?.owner_id:S.me.role==='owner';
+ if(!n||!kind||!v)return msg('نام و نوع داروخانه را وارد کنید',1);
+ if((required&&rate===null)||(rate!==null&&(!Number.isSafeInteger(rate)||rate<1||rate>1000000000000)))return msg('نرخ پایه معتبر را وارد کنید',1);
+ const hours=getPhase1Hours(kind);if(hours===undefined||(required&&hours===null))return msg('ساعات فعالیت را تکمیل و تغییرات را اعمال کنید',1);
  if(id&&S.privateNotes===null)return msg('یادداشت‌های شخصی بارگذاری نشده‌اند؛ دوباره تلاش کنید',1);
  const button=$('#phase1_save');if(!button||button.disabled)return;button.disabled=true;
  try{const r=await sb.rpc('phase1_save_pharmacy',{p_pharmacy:id,p_name:n,p_kind:kind,p_weekly:hours,p_rate:rate,p_note:$('#phase1_note').value,p_color:id?phCol(id):(S.npc||phDef()),...v});if(r.error)return fail(r.error);
@@ -54,7 +55,7 @@ function openPrivateNote(id){
 }
 async function savePrivateNote(id,button){button.disabled=true;try{let r=await sb.rpc('set_my_pharmacy_note',{p_pharmacy:id,p_note:$('#private_note').value});if(r.error)return fail(r.error);S.privateNotes=S.privateNotes||{};S.privateNotes[id]=$('#private_note').value;closeSheet(1);msg('یادداشت ذخیره شد');}finally{button.disabled=false}}
 async function joinPh(){const c=$('#ic').value.trim();if(!c)return msg('کد را وارد کنید',1);
- const r=await sb.rpc('accept_invite',{p_code:c});if(r.error)return fail(r.error);S.cur=r.data;await loadMs();home();window.scrollTo(0,0);msg('به داروخانه پیوستید')}
+ let r;if(S.me.role==='owner'){const rate=num($('#join_hr').value)*K(),kind=S.npk,hours=getPhase1Hours(kind);if(!kind||!Number.isSafeInteger(rate)||rate<1||rate>1000000000000||!hours)return msg('نوع، نرخ پایه و ساعات کاری را تکمیل کنید',1);r=await sb.rpc('accept_owner_invite',{p_code:c,p_rate:rate,p_kind:kind,p_weekly:hours});}else r=await sb.rpc('accept_invite',{p_code:c});if(r.error)return fail(r.error);S.cur=r.data;closeSheet(1);await loadMs();home();window.scrollTo(0,0);msg(S.me.role==='owner'?'به داروخانه پیوستید؛ نرخ توافقی همکاری را تنظیم کنید':'به داروخانه پیوستید')}
 function mkInv(){const role=$('#ir').value;if(role==='owner')return askYes('دعوت مؤسس','با پذیرش دعوت، دفتر مشترک جداگانه ساخته می‌شود؛ سوابق دفتر شخصی بدون انتخاب و توافق منتقل نمی‌شوند.','ساخت دعوت',()=>mkInv2(role));mkInv2(role)}
 async function mkInv2(role){const r=await sb.rpc('create_invite',{p_pharmacy:S.cur,p_role:role});if(r.error)return fail(r.error);
  $('#invo').innerHTML=`<span class="code">${esc(r.data)}</span> <button onclick="cpCode(this,'${esc(r.data)}')">کپی</button> <span class="mu">۷ روز اعتبار، یک‌بار مصرف</span>`}

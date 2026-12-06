@@ -50,7 +50,7 @@ const tj=(timeZone)=>{const p=new Intl.DateTimeFormat('en-u-ca-persian',{timeZon
 const opt=(a,v)=>a.map(o=>`<option value="${o[0]}" ${String(o[0])==String(v)?'selected':''}>${esc(o[1])}</option>`).join('');
 let AEERR=null;
 function msg(t,err){if(AEERR&&!err){t='ثبت شد، ولی بستانکاری جایگزین ساخته نشد: '+AEERR;err=1;AEERR=null}$('#msg').innerHTML=`<div class="${err?'e':''}">${esc(t)}</div>`;clearTimeout(msg.t);msg.t=setTimeout(()=>$('#msg').innerHTML='',6000)}
-const fail=e=>msg(e?.message==='unsettled_or_open_work'||e?.message==='opening_balance_unsettled'?'برای پایان همکاری، ابتدا مانده بدهی و شیفت‌های تعیین‌تکلیف‌نشده را بررسی کنید.':expiredJWT(e)?'اعتبار نشست پایان یافته است. دوباره وارد شوید و وضعیت عملیات را بررسی کنید.':'عملیات انجام نشد. لطفاً دوباره تلاش کنید.',1);
+const fail=e=>msg(e?.message==='agreement_rate_required'?'ابتدا مؤسس باید نرخ توافقی همکاری را تعیین کند.':e?.message==='owner_setup_required'?'مؤسس باید نرخ پایه و ساعات کاری را تکمیل کند.':e?.message==='shared_pharmacy_overlap'?'این بازه با شیفت داروساز دیگری در همین داروخانه هم‌پوشانی دارد.':e?.message==='unsettled_or_open_work'||e?.message==='opening_balance_unsettled'?'برای پایان همکاری، ابتدا مانده بدهی و شیفت‌های تعیین‌تکلیف‌نشده را بررسی کنید.':expiredJWT(e)?'اعتبار نشست پایان یافته است. دوباره وارد شوید و وضعیت عملیات را بررسی کنید.':'عملیات انجام نشد. لطفاً دوباره تلاش کنید.',1);
 
 let S={me:null,ms:[],cur:null,shifts:[],pay:[],bal:{},sub:[],ent:[],cr:[],tab:'login',wel:1};
 
@@ -584,7 +584,7 @@ async function chPw(){const c=$('#pf_c').value,v=$('#pf_p').value,w=$('#pf_p2').
  const r=await sb.auth.updateUser({password:v});if(r.error)return fail(r.error);['pf_c','pf_p','pf_p2'].forEach(i=>$('#'+i).value='');msg('رمز عبور تغییر کرد')}
 const EYE='<button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>';
 const pwRow=(id,k,ac)=>`<div class="srow"><span class="k">${k}</span><input id="${id}" type="password" dir="ltr" autocomplete="${ac}">${EYE}</div>`;
-const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.86';
+const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.87';
 const ciOn=()=>{try{return localStorage.getItem('ci_on')=='1'}catch(e){return false}};
 function ciTog(){try{localStorage.setItem('ci_on',ciOn()?'0':'1')}catch(e){}home()}
 function pfHead(){const me=S.me,isPh=me.role=='pharmacist',em=S.email||'',un=S.me.username||(em.endsWith('@'+UDOM)?em.slice(0,-(UDOM.length+1)):em);
@@ -960,10 +960,10 @@ function hoursPickTime(button){
  const options=n=>Array.from({length:n},(_,i)=>{const v=String(i).padStart(2,'0');return [v,v]});
  wheel(button.getAttribute('aria-label'),[{it:options(24),v:h},{it:options(60),v:m}],v=>{if(input.isConnected)hoursSetTime(input,v.join(':'));},true,true);
 }
-function hoursFields(weekly={},kind='daily'){
+function hoursFields(weekly={},kind='daily',required=S.me?.role==='owner'){
  const week=Object.fromEntries(hoursDays.map(d=>[d,weekly?.[d]||[]]));
  return `<div id="phase1_hours" data-week="${esc(JSON.stringify(week))}" ${kind==='24h'?'hidden':''}>
- <div class="gt">ساعات کاری داروخانه</div><div class="gc hours-picker">
+ <div class="gt">ساعات کاری داروخانه ${required?"*":"(اختیاری)"}</div><div class="gc hours-picker">
  <div class="hours-heading"><b>روزهای کاری</b><button type="button" class="hours-link" onclick="hoursSelectAll(this)">انتخاب همه</button></div>
  <div class="hours-days" role="group" aria-label="روزهای کاری">${hoursDays.map((d,i)=>`<button type="button" data-pick-day="${d}" aria-label="${workingDayNames[d]}" aria-pressed="false" onclick="hoursToggle(this)">${hoursLetters[i]}</button>`).join('')}</div>
  <p class="mu hours-count" data-hours-count aria-live="polite">۰ روز انتخاب شده</p>
@@ -983,12 +983,13 @@ function hoursRange(a,b){return /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(a)&&/^([0
 function hoursApply(button){const panel=button.closest('#phase1_hours');if(panel.querySelector('[data-hours-edit]'))return msg('ابتدا ویرایش روز را اعمال یا لغو کنید',1);const days=hoursSelection(panel),start=panel.querySelector('[data-bulk-start]'),end=panel.querySelector('[data-bulk-end]'),range=hoursRange(start.value,end.value);if(!days.length)return msg('حداقل یک روز را انتخاب کنید',1);if(!range)return msg('ساعت شروع و پایان معتبر و متفاوت وارد کنید',1);const week=hoursState(panel);if(days.some(d=>week[d]?.length>1)&&!confirm('بازه‌های قبلی روزهای انتخاب‌شده با یک بازه جایگزین شوند؟'))return;days.forEach(d=>week[d]=[range.slice()]);hoursRefresh(panel,week);hoursSetTime(start,'');hoursSetTime(end,'');panel.querySelectorAll('[data-pick-day]').forEach(b=>b.setAttribute('aria-pressed','false'));hoursCount(panel);msg('ساعات کاری اعمال شد');}
 function hoursEdit(button,day){const panel=button.closest('#phase1_hours'),week=hoursState(panel),row=button.closest('[data-summary-day]');if(panel.querySelector('[data-hours-edit]'))return msg('ابتدا ویرایش روز قبلی را اعمال یا لغو کنید',1);const [a,b]=week[day]?.[0]||['',''];row.insertAdjacentHTML('afterend',`<div class="hours-edit" data-hours-edit><b>ویرایش ${workingDayNames[day]}</b>${week[day]?.length>1?'<p class="mu">با ذخیره، بازه‌های قبلی این روز با یک بازه جایگزین می‌شوند.</p>':''}<div class="hours-time">${hoursTimeField('edit-start','ساعت شروع',a)}${hoursTimeField('edit-end','ساعت پایان',b)}</div><div class="hours-actions"><button type="button" class="p" onclick="hoursSaveDay(this,${day},false)">اعمال</button><button type="button" onclick="hoursSaveDay(this,${day},true)">تعطیل</button><button type="button" class="hours-link" onclick="this.closest('[data-hours-edit]').remove()">انصراف</button></div></div>`);}
 function hoursSaveDay(button,day,closed){const panel=button.closest('#phase1_hours'),edit=button.closest('[data-hours-edit]'),week=hoursState(panel),range=closed?null:hoursRange(edit.querySelector('[data-edit-start]').value,edit.querySelector('[data-edit-end]').value);if(!closed&&!range)return msg('ساعت شروع و پایان معتبر و متفاوت وارد کنید',1);week[day]=closed?[]:[range];hoursRefresh(panel,week);}
-function getPhase1Hours(kind){if(kind==='24h')return {};const panel=$('#phase1_hours');if(!panel)return null;if(panel.querySelector('[data-hours-edit]')||panel.querySelector('[data-bulk-start]').value||panel.querySelector('[data-bulk-end]').value)return null;const week=hoursState(panel);return Object.values(week).some(r=>r.length)?week:null;}
+function getPhase1Hours(kind){if(kind==='24h')return {};const panel=$('#phase1_hours');if(!panel)return undefined;if(panel.querySelector('[data-hours-edit]')||panel.querySelector('[data-bulk-start]').value||panel.querySelector('[data-bulk-end]').value)return undefined;const week=hoursState(panel);return Object.values(week).some(r=>r.length)?week:null;}
 function togglePhase1Hours(kind){const panel=$('#phase1_hours');if(panel)panel.hidden=kind==='24h';}
 async function phase1SavePh(prefix,id=null){
- const n=$(prefix==='np'?'#np':'#ep_n').value.trim(),kind=prefix==='np'?S.npk:S.epk,rate=num($('#'+prefix+'_hr').value)*K(),v=locVals(prefix);
- if(!n||!kind||!rate||!v)return msg('نام، نوع و نرخ پایه معتبر را وارد کنید',1);
- const hours=getPhase1Hours(kind);if(!hours)return msg('ساعات فعالیت را تکمیل و تغییرات را اعمال کنید',1);
+ const n=$(prefix==='np'?'#np':'#ep_n').value.trim(),kind=prefix==='np'?S.npk:S.epk,raw=$('#'+prefix+'_hr').value.trim(),rate=raw?num(raw)*K():null,v=locVals(prefix),required=id?!!membershipPh(id)?.owner_id:S.me.role==='owner';
+ if(!n||!kind||!v)return msg('نام و نوع داروخانه را وارد کنید',1);
+ if((required&&rate===null)||(rate!==null&&(!Number.isSafeInteger(rate)||rate<1||rate>1000000000000)))return msg('نرخ پایه معتبر را وارد کنید',1);
+ const hours=getPhase1Hours(kind);if(hours===undefined||(required&&hours===null))return msg('ساعات فعالیت را تکمیل و تغییرات را اعمال کنید',1);
  if(id&&S.privateNotes===null)return msg('یادداشت‌های شخصی بارگذاری نشده‌اند؛ دوباره تلاش کنید',1);
  const button=$('#phase1_save');if(!button||button.disabled)return;button.disabled=true;
  try{const r=await sb.rpc('phase1_save_pharmacy',{p_pharmacy:id,p_name:n,p_kind:kind,p_weekly:hours,p_rate:rate,p_note:$('#phase1_note').value,p_color:id?phCol(id):(S.npc||phDef()),...v});if(r.error)return fail(r.error);
@@ -1002,7 +1003,7 @@ function openPrivateNote(id){
 }
 async function savePrivateNote(id,button){button.disabled=true;try{let r=await sb.rpc('set_my_pharmacy_note',{p_pharmacy:id,p_note:$('#private_note').value});if(r.error)return fail(r.error);S.privateNotes=S.privateNotes||{};S.privateNotes[id]=$('#private_note').value;closeSheet(1);msg('یادداشت ذخیره شد');}finally{button.disabled=false}}
 async function joinPh(){const c=$('#ic').value.trim();if(!c)return msg('کد را وارد کنید',1);
- const r=await sb.rpc('accept_invite',{p_code:c});if(r.error)return fail(r.error);S.cur=r.data;await loadMs();home();window.scrollTo(0,0);msg('به داروخانه پیوستید')}
+ let r;if(S.me.role==='owner'){const rate=num($('#join_hr').value)*K(),kind=S.npk,hours=getPhase1Hours(kind);if(!kind||!Number.isSafeInteger(rate)||rate<1||rate>1000000000000||!hours)return msg('نوع، نرخ پایه و ساعات کاری را تکمیل کنید',1);r=await sb.rpc('accept_owner_invite',{p_code:c,p_rate:rate,p_kind:kind,p_weekly:hours});}else r=await sb.rpc('accept_invite',{p_code:c});if(r.error)return fail(r.error);S.cur=r.data;closeSheet(1);await loadMs();home();window.scrollTo(0,0);msg(S.me.role==='owner'?'به داروخانه پیوستید؛ نرخ توافقی همکاری را تنظیم کنید':'به داروخانه پیوستید')}
 function mkInv(){const role=$('#ir').value;if(role==='owner')return askYes('دعوت مؤسس','با پذیرش دعوت، دفتر مشترک جداگانه ساخته می‌شود؛ سوابق دفتر شخصی بدون انتخاب و توافق منتقل نمی‌شوند.','ساخت دعوت',()=>mkInv2(role));mkInv2(role)}
 async function mkInv2(role){const r=await sb.rpc('create_invite',{p_pharmacy:S.cur,p_role:role});if(r.error)return fail(r.error);
  $('#invo').innerHTML=`<span class="code">${esc(r.data)}</span> <button onclick="cpCode(this,'${esc(r.data)}')">کپی</button> <span class="mu">۷ روز اعتبار، یک‌بار مصرف</span>`}
@@ -1029,10 +1030,11 @@ function shiftFormDate(){
 function prev(){
  const start=$('#f_s').value,end=$('#f_e').value,date=shiftFormDate().gregorian;
  const editing=S.shifts.find(s=>s.id===$('#f_edit_id')?.value);
- const rate=phLock(S.cur,date)?editShiftRate(editing,S.cur,date):0;
- $('#f_locked').hidden=!rate;
- $('#f_manual').hidden=!!rate;
- $('#f_hourly_rate').textContent=rate?fmt(rate)+' '+RL():'';
+ const locked=phLock(S.cur,date),rate=locked?editShiftRate(editing,S.cur,date):0;
+ $('#f_locked').hidden=!locked;
+ $('#f_manual').hidden=locked;
+ $('#f_hourly_rate').textContent=rate?fmt(rate)+' '+RL():(locked?'منتظر تعیین نرخ توافقی توسط مؤسس':'');
+ if(locked&&!rate){$('#pv').textContent='برای این تاریخ نرخ توافقی ثبت نشده است.';return;}
  $('#f_hours_warning').hidden=!shiftOutsideHours(S.cur,date,start,end);
  const h=hrs(start,end),mode=rate?'hourly':$('#f_m').value,r=rate||rateI($('#f_r').value,mode),t=mode==='total';
  $('#pv').innerHTML=`مدت: <b>${fh(h)}</b> — ${t?'':`نرخ ساعتی: <b>${fmt(r)} ${RL()}</b> — `}مبلغ شیفت: <b>${fmt(t?r:h*r)} ${RL()}</b>`;
@@ -3045,7 +3047,7 @@ function openEnt(id){
 function arGo(v){$('#a_r').value=v;segSet($('#seg_ar'),v=='pharmacist'?0:1)}
 function irGo(v){$('#ir').value=v;segSet($('#seg_ir'),v=='owner'?0:1)}
 function openNewPh(){S.npc=null;openSheet('داروخانهٔ جدید','<div class="gc"><div class="srow"><span class="k">نام</span><input id="np" placeholder="نام داروخانه"></div>'+npx()+'</div>'+colBlock('new',phDef(),'npPick')+hoursFields()+pharmacyNoteField('phase1_note')+'<button id="phase1_save" class="p wide" onclick="newPh()">ساخت داروخانه</button>');setTimeout(()=>$('#np')&&$('#np').focus(),380)}
-function openJoin(){openSheet('پیوستن با کد دعوت','<div class="gc"><div class="srow"><span class="k">کد</span><input id="ic" dir="ltr" placeholder="کد دعوت" autocapitalize="characters"></div></div><button class="p wide" onclick="joinPh()">پیوستن</button>');setTimeout(()=>$('#ic')&&$('#ic').focus(),380)}
+function openJoin(){const owner=S.me.role==='owner';S.npk='';openSheet('پیوستن با کد دعوت','<div class="gc"><div class="srow"><span class="k">کد</span><input id="ic" dir="ltr" placeholder="کد دعوت" autocapitalize="characters"></div>'+(owner?KROW('','npKind')+rateRow('join',0,true):'')+'</div>'+(owner?'<p class="mu">تعیین نرخ پایه و ساعات کاری بر عهده مؤسس است.</p>'+hoursFields({},'daily',true):'')+'<button class="p wide" onclick="joinPh()">پیوستن</button>');setTimeout(()=>$('#ic')&&$('#ic').focus(),380)}
 function openInv(){const isPh=S.me.role=='pharmacist';
  openSheet('ساخت کد دعوت',`<select id="ir" hidden>${isPh?'<option value="owner">owner</option>':''}<option value="pharmacist">pharmacist</option></select>
  <div class="gc"><div class="srow sg">${isPh?segHtml('seg_ir',[['owner','دعوت مؤسس'],['pharmacist','دعوت مسئول فنی']],'owner','irGo'):'<b>دعوت مسئول فنی</b>'}</div></div>
@@ -3090,13 +3092,13 @@ function registerPharmacyShift(params,planned,mode,value,usesRate){
  if(membershipPh(params.p_pharmacy)?.owner_id&&S.me.role==='pharmacist')return sb.rpc('register_dated_shift',{...params,p_planned:planned});
  return sb.rpc('phase1_save_legacy_shift',{...params,p_id:null,p_mode:mode,p_value:value,p_planned:planned});
 }
-const rateRow=(p,v)=>`<div class="srow"><span class="k">نرخ ساعتی (${RL()}) *</span><input id="${p}_hr" required inputmode="numeric" dir="ltr" placeholder="الزامی" value="${v?fmtN(dvr(v)):''}" oninput="this.value=this.value?fmtN(num(this.value)):''"></div>`;
+const rateRow=(p,v,required=S.me?.role==='owner')=>`<div class="srow"><span class="k">نرخ ساعتی (${RL()}) ${required?'*':'(اختیاری)'}</span><input id="${p}_hr" ${required?'required':''} inputmode="numeric" dir="ltr" placeholder="${required?'الزامی':'اختیاری'}" value="${v?fmtN(dvr(v)):''}" oninput="this.value=this.value?fmtN(num(this.value)):''"></div>`;
 const rateVal=p=>{const e=$('#'+p+'_hr');return e&&num(e.value)?rateI(e.value,'hourly'):0};
 const rateFail=e=>/Could not find the function|PGRST202|hourly_rate/.test((e.message||'')+(e.code||''))?msg('ابتدا فایل SQL مربوط به نرخ ساعتی (pharmacy_rate.sql) را در Supabase اجرا کنید',1):fail(e);
 const rpcFail=e=>/Could not find the function|PGRST202/.test((e.message||'')+(e.code||''))?msg('ابتدا فایل SQL مربوط به این بخش (pharmacy_address_v2.sql) را در Supabase اجرا کنید',1):fail(e);
 function editPh(id){const x=S.ms.find(m=>m.pharmacy_id==id);if(!x)return;S.epk=x.pharmacies.kind||'daily';
  openSheet('ویرایش داروخانه',`<div class="gc"><div class="srow"><span class="k">نام</span><input id="ep_n" value="${esc(x.pharmacies.name)}"></div>
- ${KROW(S.epk,'epKind')}${locRows('ep',x.pharmacies)}${rateRow('ep',x.pharmacies.base_hourly_rate||x.pharmacies.hourly_rate)}</div>${colBlock(id,phCol(id),'setPhCol')}${hoursFields(x.pharmacies.pharmacy_hours?.weekly||{},S.epk)}${pharmacyNoteField('phase1_note',S.privateNotes?.[id]||'')}
+ ${KROW(S.epk,'epKind')}${locRows('ep',x.pharmacies)}${rateRow('ep',x.pharmacies.base_hourly_rate||x.pharmacies.hourly_rate,!!x.pharmacies.owner_id)}</div>${colBlock(id,phCol(id),'setPhCol')}${hoursFields(x.pharmacies.pharmacy_hours?.weekly||{},S.epk,!!x.pharmacies.owner_id)}${pharmacyNoteField('phase1_note',S.privateNotes?.[id]||'')}
  ${x.pharmacies.owner_id===S.me.id&&hasDatedSettings(id)?`<button class="wide" type="button" onclick="editDatedRate('${id}')">تنظیم نرخ از تاریخ مشخص</button>`:''}
  <button class="wide shw2" onclick="shareTxt('${id}')"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg><span>اشتراک‌گذاری آدرس</span></button>
  <button class="p wide" style="margin-top:8px" id="phase1_save" onclick="phase1SavePh('ep','${id}')">ذخیره</button><button class="d wide" style="margin-top:8px" onclick="delPh('${id}')">حذف داروخانه</button>
@@ -3107,10 +3109,10 @@ function editWorkingHours(id){
  const p=membershipPh(id);if(p?.owner_id!==S.me.id)return;
  const weekly=p.pharmacy_hours?.weekly;
  if(p.kind==='24h')return msg('داروخانه شبانه‌روزی است');
- openSheet('ساعات کاری داروخانه',`<div class="gc"><label class="srow"><input id="work_hours_enabled" type="checkbox" ${weekly?'checked':''}> بررسی ساعات کاری هنگام ثبت شیفت</label></div>`+hoursFields(weekly||{},p.kind)+`<button type="button" class="p wide" onclick="saveWorkingHours('${id}',this)">ذخیره ساعات کاری</button>`);
+ openSheet('ساعات کاری داروخانه',hoursFields(weekly||{},p.kind,true)+`<button type="button" class="p wide" onclick="saveWorkingHours('${id}',this)">ذخیره ساعات کاری</button>`);
 }
 async function saveWorkingHours(id,button){
- const enabled=$('#work_hours_enabled').checked,payload=enabled?getPhase1Hours('daily'):null;if(enabled&&!payload)return msg('ساعات فعالیت را تکمیل و تغییرات را اعمال کنید',1);
+ const payload=getPhase1Hours('daily');if(!payload)return msg('ساعات فعالیت را تکمیل و تغییرات را اعمال کنید',1);
  button.disabled=true;try{const r=await sb.rpc('set_pharmacy_hours',{p_pharmacy:id,p_weekly:payload});if(r.error)return fail(r.error);closeSheet(1);await loadMs();home();msg('ساعات کاری ذخیره شد');}catch(e){fail(e)}finally{button.disabled=false}
 }
 async function editDatedRate(id){
