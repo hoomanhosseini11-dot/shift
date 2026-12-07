@@ -66,12 +66,13 @@ export function mountRecurringPlans(root, config) {
           <label data-range-field hidden style="display:none">تا تاریخ <input name="through" type="date" required disabled></label>
           <label>ساعت شروع <input name="start" type="time" value="09:00" required></label>
           <label>ساعت پایان <input name="end" type="time" value="13:00" required></label>
-          <label>نرخ ساعتی (${moneyUnit}) <input name="rate" placeholder="وارد کنید" inputmode="numeric" type="number" min="1" step="1" required></label>
+          <label>نرخ ساعتی (${moneyUnit}) <input name="rate" placeholder="وارد کنید" inputmode="numeric" type="text" required></label>
           <p class="mu" data-shift-duration aria-live="polite"></p>
         </div>
         <div class="planning-head"><b>انتخاب روزها</b><button class="c" type="button" data-select-days>انتخاب همه</button></div><fieldset class="planning-days"><legend class="planning-sr">روزهای هفته</legend>
           ${weekdays.map((day, i) => `<label title="${day}"><input type="checkbox" name="weekday" value="${i}" aria-label="${day}"><span>${["ش","ی","د","س","چ","پ","ج"][i]}</span></label>`).join(' ')}
         </fieldset><p class="mu" data-day-count aria-live="polite">۰ روز انتخاب شده</p>
+        <div class="recurring-inputs"><label><input name="separate_hours" type="checkbox"> تعیین ساعت جداگانه برای هر روز</label><div data-day-hours hidden></div></div>
         <p data-preview aria-live="polite"></p>
         <p data-hours-warning role="status" hidden>بخشی از برنامه خارج از ساعات کاری داروخانه است. می‌توانید ارسال را ادامه دهید.</p>
         <button class="p" type="submit" disabled>ارسال برنامه</button><p data-modal-status role="status" class="planning-modal-status"></p>
@@ -124,19 +125,38 @@ export function mountRecurringPlans(root, config) {
     if(config.mode!=='founder')add('شیفت‌های نیازمند ثبت کارکرد','check','پیگیری شیفت‌های گذشته',()=>open('شیفت‌های نیازمند ثبت کارکرد',workflow('یادآوری ثبت کارکرد')));
     else add('بازه‌های بدون مسئول','clock','مدیریت پوشش داروخانه',()=>open('بازه‌های بدون مسئول',[...workflow('بازه‌های بدون مسئول'),...workflow('حضور اختیاری مؤسس')]));
   }
+  const normalizeRate=value=>String(value??'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9]/g,'');
+  const dayTimes=new Map();
+  const dayHours=form.querySelector('[data-day-hours]');
+  function syncDayHours(){
+    const separate=form.elements.separate_hours.checked;
+    const chosen=[...form.querySelectorAll('input[name=weekday]:checked')].map(x=>Number(x.value));
+    for(const row of [...dayHours.children]){const day=Number(row.dataset.day);if(!chosen.includes(day)){dayTimes.set(day,[row.querySelector('[data-start]').value,row.querySelector('[data-end]').value]);row.remove();}}
+    if(separate)for(const day of chosen){if([...dayHours.children].some(x=>Number(x.dataset.day)===day))continue;
+      const row=document.createElement('div');row.className='gc';row.dataset.day=day;
+      row.innerHTML='<p class="mu">'+weekdays[day]+'</p><label>ساعت شروع <input type="time" data-start required></label><label>ساعت پایان <input type="time" data-end required></label><p class="mu" data-day-duration></p>';
+      const times=dayTimes.get(day)||[form.elements.start.value,form.elements.end.value];
+      row.querySelector('[data-start]').value=times[0];row.querySelector('[data-end]').value=times[1];dayHours.append(row);
+      decoratePlanningFields(row,config.pick);
+    }
+    dayHours.hidden=!separate;dayHours.style.display=separate?'':'none';
+    for(const row of dayHours.children){row.querySelectorAll('input,button').forEach(el=>el.disabled=!separate);}
+    for(const control of [form.elements.start,form.elements.end]){const label=control.closest('label');label.hidden=separate;label.style.display=separate?'none':'';control.disabled=separate;label.querySelectorAll('button').forEach(b=>b.disabled=separate);}
+  }
   function readDraft() {
     const fields = new FormData(form);
     const fromDate=fields.has('limit_range')?fields.get('from'):from;
     const person=fields.get('person')||pharmacistId;
-    const rate=config.agreementRate?config.agreementRate(person,fromDate):(fields.get('rate')===''?0:config.toRials?.(fields.get('rate'))??Number(fields.get('rate')));
+    const raw=normalizeRate(fields.get('rate'));const rate=config.agreementRate?config.agreementRate(person,fromDate):(raw===''?0:config.toRials?.(raw)??Number(raw));
     return {
       from: fromDate,
       through: fields.has('limit_range')?fields.get('through'):null,
       rate,person,
-      rules: fields.getAll('weekday').map(value => ({
-        weekday: Number(value), start: fields.get('start'), end: fields.get('end'),
-        offset: fields.get('end') < fields.get('start') ? 1 : 0,
-      })),
+      rules: fields.getAll('weekday').map(value => {
+        const row=fields.has('separate_hours')?dayHours.querySelector('[data-day="'+value+'"]'):null;
+        const start=row?.querySelector('[data-start]').value??fields.get('start'),end=row?.querySelector('[data-end]').value??fields.get('end');
+        return {weekday:Number(value),start,end,offset:end<start?1:0};
+      }),
     };
   }
 
@@ -145,6 +165,7 @@ export function mountRecurringPlans(root, config) {
     const limited=form.elements.limit_range.checked;
     for(const label of form.querySelectorAll('[data-range-field]')){label.hidden=!limited;label.style.display=limited?'':'none';label.querySelector('input').disabled=!limited;label.querySelectorAll('button').forEach(b=>b.disabled=!limited);}
     form.querySelector('[data-range-note]').hidden=limited;
+    syncDayHours();
     const draft = readDraft();
     form.querySelector('[data-day-count]').textContent=digits.format(draft.rules.length)+' روز انتخاب شده';
     form.querySelector('[data-select-days]').textContent=draft.rules.length===7?'لغو انتخاب همه':'انتخاب همه';
@@ -156,13 +177,15 @@ export function mountRecurringPlans(root, config) {
     } catch {}
     if(config.agreementRate){
       const rate=draft.rate;
-      form.elements.rate.value=rate?(config.fromMoney?.(rate)??rate):'';form.elements.rate.readOnly=true;draft.rate=rate;
+      form.elements.rate.value=rate?digits.format(config.fromMoney?.(rate)??rate):'';form.elements.rate.readOnly=true;draft.rate=rate;
     }
-    const start=form.elements.start.value,end=form.elements.end.value;
     const minutes=value=>{const [h,m]=value.split(':').map(Number);return h*60+m;};
-    const duration=start&&end&&start!==end?(minutes(end)-minutes(start)+1440)%1440:0;
-    form.querySelector('[data-shift-duration]').textContent=duration?'مدت هر شیفت: '+digits.format(Math.floor(duration/60))+' ساعت'+(duration%60?' و '+digits.format(duration%60)+' دقیقه':'')+(end<start?' · پایان در روز بعد':''):'ساعت شروع و پایان باید متفاوت باشند.';
-    const count = duration?occurrences.length:0;
+    const duration=(start,end)=>start&&end&&start!==end?(minutes(end)-minutes(start)+1440)%1440:0;
+    const describe=(start,end)=>{const d=duration(start,end);return d?'مدت هر شیفت: '+digits.format(Math.floor(d/60))+' ساعت'+(d%60?' و '+digits.format(d%60)+' دقیقه':'')+(end<start?' · پایان در روز بعد':''):'ساعت شروع و پایان باید متفاوت باشند.';};
+    const separate=form.elements.separate_hours.checked;
+    const common=form.querySelector('[data-shift-duration]');common.hidden=separate;common.textContent=describe(form.elements.start.value,form.elements.end.value);
+    for(const row of dayHours.children)row.querySelector('[data-day-duration]').textContent=describe(row.querySelector('[data-start]').value,row.querySelector('[data-end]').value);
+    const count = draft.rules.every(r=>duration(r.start,r.end)>0)?occurrences.length:0;
     form.querySelector('[data-hours-warning]').hidden = !occurrences.some(o => config.outsideHours?.(o.date, o.start, o.end));
     form.querySelector('[data-preview]').textContent = count ? (draft.through==null?`${digits.format(count)} نوبت در هفته · بدون تاریخ پایان`:`${digits.format(count)} نوبت`) : 'ساعت، بازه و روزهای هفته را بررسی کنید.';
     submit.disabled = busy || !count || !Number.isSafeInteger(draft.rate) || draft.rate < 1 || !form.checkValidity();
@@ -596,6 +619,7 @@ export function mountRecurringPlans(root, config) {
 
   form.querySelector('[data-select-days]').addEventListener('click',()=>{const days=[...form.querySelectorAll('input[name=weekday]')],select=days.some(d=>!d.checked);days.forEach(d=>d.checked=select);updatePreview();});
   let previewQueued=false;const queuePreview=()=>{if(previewQueued)return;previewQueued=true;queueMicrotask(()=>{previewQueued=false;updatePreview();});};
+  form.elements.rate.addEventListener('input',()=>{const raw=normalizeRate(form.elements.rate.value);form.elements.rate.value=raw?digits.format(Number(raw)):'';});
   form.addEventListener('input', queuePreview);
   form.addEventListener('change', queuePreview);
   form.addEventListener('submit', event => {
