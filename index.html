@@ -247,7 +247,33 @@ body:has(.pfx)::before{display:none!important}
 .owner-transfer-details{border-top:1px solid var(--bd)}
 .owner-transfer-details .owner-debt-row{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--bd)}
 .owner-transfer-details .owner-debt-row:last-child{border:0}
-</style></head>
+</style><style>
+button.ps-loading{position:relative;color:transparent!important;opacity:.85}
+button.ps-loading>*{visibility:hidden}
+button.ps-loading::after{content:"";position:absolute;inset:50% auto auto 50%;width:18px;height:18px;margin:-9px 0 0 -9px;border:2px solid var(--pr);border-inline-end-color:transparent;border-radius:50%;animation:ps-loading-spin .7s linear infinite;box-sizing:border-box}
+button.p.ps-loading::after{border-color:#fff;border-inline-end-color:transparent}
+@keyframes ps-loading-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){button.ps-loading::after{animation-duration:2s}}
+.planning-modal .recurring-inputs .planning-option-line{display:flex;flex-direction:row;justify-content:space-between;align-items:center;text-align:right;gap:10px}
+.planning-modal .recurring-inputs .planning-option-line input{flex:none}
+.planning-modal .recurring-inputs .planning-rate-line{display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:8px;min-height:52px}
+.planning-modal .recurring-inputs .planning-rate-line input{border:0!important;background:transparent!important;box-shadow:none!important;outline:0!important;padding:8px 0!important;text-align:left;min-width:0;flex:1;max-width:55%;border-radius:0}
+.planning-modal .recurring-inputs .planning-rate-line:focus-within{border-bottom-color:var(--pr)}
+.planning-day-head:not([hidden]),.planning-day-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);align-items:center;gap:6px}
+.planning-day-head{padding:10px 0;color:var(--mu);font-size:11px;text-align:center}
+.planning-day-head span:first-child{text-align:right}
+.planning-day-row{border-bottom:1px solid var(--bd);padding:5px 0}
+.planning-day-row:last-child{border-bottom:0}
+.planning-day-row .planning-day-name{font-size:13px;min-width:0}
+.planning-modal .recurring-inputs .planning-day-row label{padding:0!important;border:0!important;min-height:40px;min-width:0;display:block;font-size:0}
+.planning-day-row .planning-pick-controls.gc{padding:0!important;min-width:0}
+.planning-day-row .planning-pick.srow{justify-content:center!important;min-height:40px!important;padding:4px 0!important;border:1px solid var(--bd)!important;border-radius:10px!important}
+.planning-day-row .planning-pick.srow .k{display:none}
+.planning-day-row .planning-pick.srow .v{font-size:13px!important}
+.planning-day-row .planning-pick.srow .v::after{display:none!important}
+.planning-day-row .planning-next-day{border-style:dashed!important}
+</style>
+</head>
 <body>
 <div id="ld" role="status" aria-live="polite"><div class="q"><div class="qr"><i></i><i></i></div></div><div class="bar"><b></b></div><p id="ldt">در حال بارگذاری…</p><div class="slow"><p>اتصال کند است یا برنامه کامل باز نشده.</p><button type="button" onclick="location.href=location.pathname+'?v='+Date.now()">تلاش دوباره</button></div></div>
 <script>
@@ -259,7 +285,7 @@ document.addEventListener('DOMContentLoaded',function(){var a=document.getElemen
 </script>
 <div class="w"><div id="msg"></div><div id="app"></div></div>
 <div id="pa" hidden></div>
-<script src="app.bundle.js?v=2.8.89"></script>
+<script src="app.bundle.js?v=2.8.90"></script>
 </body>
 </html>
 
