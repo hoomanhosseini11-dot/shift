@@ -65,7 +65,7 @@ export function mountRecurringPlans(root, config) {
           <label>ساعت شروع <input name="start" type="time" value="09:00" required></label>
           <label>ساعت پایان <input name="end" type="time" value="13:00" required></label>
           <label>نرخ ساعتی (${moneyUnit}) <input name="rate" placeholder="وارد کنید" inputmode="numeric" type="number" min="1" step="1" required></label>
-          <label><input name="overnight" type="checkbox"> پایان در روز بعد</label>
+          <p class="mu" data-shift-duration aria-live="polite"></p>
         </div>
         <div class="planning-head"><b>انتخاب روزها</b><button class="c" type="button" data-select-days>انتخاب همه</button></div><fieldset class="planning-days"><legend class="planning-sr">روزهای هفته</legend>
           ${weekdays.map((day, i) => `<label title="${day}"><input type="checkbox" name="weekday" value="${i}" aria-label="${day}"><span>${["ش","ی","د","س","چ","پ","ج"][i]}</span></label>`).join(' ')}
@@ -132,7 +132,7 @@ export function mountRecurringPlans(root, config) {
       rate,person,
       rules: fields.getAll('weekday').map(value => ({
         weekday: Number(value), start: fields.get('start'), end: fields.get('end'),
-        offset: fields.has('overnight') ? 1 : 0,
+        offset: fields.get('end') < fields.get('start') ? 1 : 0,
       })),
     };
   }
@@ -152,7 +152,11 @@ export function mountRecurringPlans(root, config) {
       const rate=draft.rate;
       form.elements.rate.value=rate?(config.fromMoney?.(rate)??rate):'';form.elements.rate.readOnly=true;draft.rate=rate;
     }
-    const count = occurrences.length;
+    const start=form.elements.start.value,end=form.elements.end.value;
+    const minutes=value=>{const [h,m]=value.split(':').map(Number);return h*60+m;};
+    const duration=start&&end&&start!==end?(minutes(end)-minutes(start)+1440)%1440:0;
+    form.querySelector('[data-shift-duration]').textContent=duration?'مدت هر شیفت: '+digits.format(Math.floor(duration/60))+' ساعت'+(duration%60?' و '+digits.format(duration%60)+' دقیقه':'')+(end<start?' · پایان در روز بعد':''):'ساعت شروع و پایان باید متفاوت باشند.';
+    const count = duration?occurrences.length:0;
     form.querySelector('[data-hours-warning]').hidden = !occurrences.some(o => config.outsideHours?.(o.date, o.start, o.end));
     form.querySelector('[data-preview]').textContent = count ? `${digits.format(count)} نوبت` : 'بازه و روزهای هفته را بررسی کنید.';
     submit.disabled = busy || !count || !Number.isSafeInteger(draft.rate) || draft.rate < 1 || !form.checkValidity();
