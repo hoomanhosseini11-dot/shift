@@ -125,7 +125,7 @@ export function mountRecurringPlans(root, config) {
     if(config.mode!=='founder')add('شیفت‌های نیازمند ثبت کارکرد','check','پیگیری شیفت‌های گذشته',()=>open('شیفت‌های نیازمند ثبت کارکرد',workflow('یادآوری ثبت کارکرد')));
     else add('بازه‌های بدون مسئول','clock','مدیریت پوشش داروخانه',()=>open('بازه‌های بدون مسئول',[...workflow('بازه‌های بدون مسئول'),...workflow('حضور اختیاری مؤسس')]));
   }
-  const normalizeRate=value=>String(value??'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9]/g,'');
+  const normalizeRate=value=>{const raw=String(value??'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[,٬\s]/g,'');return /^\d+$/.test(raw)&&Number.isSafeInteger(Number(raw))?raw:'';};
   const dayTimes=new Map();
   const dayHours=form.querySelector('[data-day-hours]');
   function syncDayHours(){
