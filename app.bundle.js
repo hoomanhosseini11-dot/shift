@@ -143,7 +143,7 @@ function syncLoginButton(){
  const button=$('#au_b');
  if(!button||S.tab!=='login')return;
  button.disabled=loginPending;
- button.textContent=loginPending?'در حال ورود…':'ورود';
+ button.textContent='ورود';button.classList.toggle('ps-loading',loginPending);
  if(loginPending)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy')
 }
 function finishLogin(){loginPending=false;syncLoginButton()}
@@ -441,6 +441,7 @@ function planningMonthBounds(month=S.cm||tj('Asia/Tehran').slice(0,2)){
 async function loadPlanningDisplay(includeUpcoming=true){
  const uid=S.me?.id;if(!uid)return;
  const request=S.planningDisplayRequest=(S.planningDisplayRequest||0)+1,month=planningMonthBounds();
+ if(includeUpcoming){S.planningMonthlyCache={};S.planningUpcomingBounds=null;}
  const query=async(from,until)=>fetchAll(()=>sb.rpc('phase1_calendar_planning',{p_from:from,p_until:until}).order('shift_gdate').order('id').order('incoming'));
  const today=tehranMinute().slice(0,10),until=shiftDateOffset(today,367);
  try{
@@ -448,7 +449,8 @@ async function loadPlanningDisplay(includeUpcoming=true){
   if(S.me?.id!==uid||S.planningDisplayRequest!==request)return;
   S.planningCalendar=calendar.error?[]:calendar.data.map(r=>({...r,planning:true,amount:Number(r.amount),hours:Number(r.hours),calendar_key:r.incoming?'incoming-substitute':r.pharmacy_id}));
   S.planningCalendarError=!!calendar.error;
-  if(upcoming){S.planningUpcoming=upcoming.error?[]:upcoming.data.map(r=>({...r,planning:true,amount:Number(r.amount),hours:Number(r.hours),calendar_key:r.incoming?'incoming-substitute':r.pharmacy_id}));S.planningUpcomingError=!!upcoming.error;}
+  if(!calendar.error)(S.planningMonthlyCache||(S.planningMonthlyCache={}))[month.from]=S.planningCalendar;
+  if(upcoming){S.planningUpcoming=upcoming.error?[]:upcoming.data.map(r=>({...r,planning:true,amount:Number(r.amount),hours:Number(r.hours),calendar_key:r.incoming?'incoming-substitute':r.pharmacy_id}));S.planningUpcomingError=!!upcoming.error;if(!upcoming.error)S.planningUpcomingBounds={from:shiftDateOffset(today,-1),until};}
  }catch(_){if(S.me?.id===uid&&S.planningDisplayRequest===request){S.planningCalendar=[];S.planningCalendarError=true;if(includeUpcoming){S.planningUpcoming=[];S.planningUpcomingError=true;}}}
 }
 function planningLabel(row){return row.planning_state==='proposed'?'در انتظار پذیرش برنامه':row.completion_state==='submitted'?'در انتظار تأیید کارکرد':row.completion_state==='rejected'?'کارکرد نیازمند اصلاح':row.shift_gdate<tehranMinute().slice(0,10)?'نتیجه ثبت نشده':'برنامه‌ریزی‌شده';}
@@ -584,7 +586,7 @@ async function chPw(){const c=$('#pf_c').value,v=$('#pf_p').value,w=$('#pf_p2').
  const r=await sb.auth.updateUser({password:v});if(r.error)return fail(r.error);['pf_c','pf_p','pf_p2'].forEach(i=>$('#'+i).value='');msg('رمز عبور تغییر کرد')}
 const EYE='<button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>';
 const pwRow=(id,k,ac)=>`<div class="srow"><span class="k">${k}</span><input id="${id}" type="password" dir="ltr" autocomplete="${ac}">${EYE}</div>`;
-const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.89';
+const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.90';
 const ciOn=()=>{try{return localStorage.getItem('ci_on')=='1'}catch(e){return false}};
 function ciTog(){try{localStorage.setItem('ci_on',ciOn()?'0':'1')}catch(e){}home()}
 function pfHead(){const me=S.me,isPh=me.role=='pharmacist',em=S.email||'',un=S.me.username||(em.endsWith('@'+UDOM)?em.slice(0,-(UDOM.length+1)):em);
@@ -1290,7 +1292,8 @@ async function calMove(d){
   const next=new Set(calPhs(S.cm).map(m=>m.pharmacy_id));
   if(!selected.some(m=>next.has(m.pharmacy_id)))lsSet('cal_hide:'+S.me?.id,'[]');
  }
- const request=S.calendarMoveRequest=(S.calendarMoveRequest||0)+1;
+ const request=S.calendarMoveRequest=(S.calendarMoveRequest||0)+1, bounds=planningMonthBounds([y,m]),cached=S.planningMonthlyCache?.[bounds.from],range=S.planningUpcomingBounds;
+ if(cached||(range&&bounds.from>=range.from&&bounds.until<=range.until)){S.planningCalendar=cached||S.planningCalendar;S.planningCalendarError=false;renderHomeCalendar();return;}
  await loadPlanningDisplay(false);if(S.calendarMoveRequest===request&&S.cm?.[0]===y&&S.cm?.[1]===m)renderHomeCalendar();
 }
 function renderHomeCalendar(){const host=$('.home-calendar')||$('.no-pharmacy-calendar');if(!host||S.pg!=='home'){home();return;}const mine=S.me.role==='pharmacist';const list=mine?S.shifts.filter(s=>s.pharmacist_id===S.me.id&&s.status!=='voided'&&s.status!=='rejected').concat(S.plan.filter(s=>s.pharmacist_id===S.me.id)):S.shifts.concat(S.plan);host.innerHTML=calCard(list,mine);}
@@ -2292,7 +2295,7 @@ async function impRun(sel,nw){
  if(IMBUSY||!sel.length)return;
  IMBUSY=true;
  const btn=document.querySelector('button[onclick="impSave()"]'),caption=btn?.textContent;
- if(btn){btn.disabled=true;btn.textContent='در حال ثبت… لطفاً صبر کنید'}
+ if(btn){btn.disabled=true;btn.classList.add('ps-loading');btn.setAttribute('aria-busy','true')}
  try{
   const drafts=sel.map(i=>{
    const o=IM[i],f=o.f,[gy,gm,gd]=j2g(...o.j);
@@ -2326,7 +2329,7 @@ async function impRun(sel,nw){
   const summary=`${ok} شیفت ثبت شد`+(skip?`، ${skip} مورد تکراری ردشد`:'')+(bad?`، ${bad} مورد خطا داد: ${last}`:'');
   msg(summary+(made.length?`. داروخانهٔ ${made.map(n=>'«'+n+'»').join('، ')} ساخته شد.`:''),bad&&!ok);
  }catch(e){fail(e)}
- finally{IMBUSY=false;if(btn){btn.disabled=false;btn.textContent=caption}}
+ finally{IMBUSY=false;if(btn){btn.disabled=false;btn.classList.remove('ps-loading');btn.removeAttribute('aria-busy');btn.textContent=caption}}
 }
 
 // ================= بخش ۴ =================
@@ -2851,7 +2854,7 @@ sb.auth.onAuthStateChange((ev,ses)=>{
  },0);
 });
 
-// ---------- بازخورد فوری برای همهٔ دکمه‌ها: «صبر کنید…» تا پایان کار ----------
+// ---------- بازخورد بارگذاری بدون تغییر اندازهٔ دکمه ----------
 document.addEventListener('click',e=>{
  const b=e.target.closest&&e.target.closest('button[onclick]');
  if(!b||b.dataset.nobusy)return;
@@ -2862,8 +2865,8 @@ document.addEventListener('click',e=>{
  let r;
  try{r=(0,eval)(code)}catch(err){console.error(err);return}
  if(r&&typeof r.then==='function'){
-  const html=b.innerHTML;b.disabled=true;b.classList.add('busy');b.textContent='صبر کنید…';
-  const done=()=>{if(b.isConnected){b.disabled=false;b.classList.remove('busy');b.innerHTML=html}};
+  b.disabled=true;b.classList.add('busy','ps-loading');b.setAttribute('aria-busy','true');
+  const done=()=>{if(b.isConnected){b.disabled=false;b.classList.remove('busy','ps-loading');b.removeAttribute('aria-busy')}};
   r.then(done,err=>{console.error(err);done()});
  }
 },true);
