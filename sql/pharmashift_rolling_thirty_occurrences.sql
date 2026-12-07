@@ -22,12 +22,12 @@ BEGIN
  IF jsonb_array_length(p_rules) NOT BETWEEN 1 AND 28 THEN RAISE EXCEPTION 'invalid_rules'; END IF;
  IF p_through IS NULL THEN
   IF (SELECT count(DISTINCT (x->>'weekday')::integer) FROM jsonb_array_elements(p_rules) x)<>jsonb_array_length(p_rules) THEN RAISE EXCEPTION 'invalid_rules'; END IF;
-  SELECT max(day) INTO horizon FROM (
-    SELECT d::date day FROM generate_series(p_from::timestamp, (greatest(p_from,(now() AT TIME ZONE 'Asia/Tehran')::date)+210)::timestamp,interval '1 day') d
+  SELECT max(candidate_date) INTO horizon FROM (
+    SELECT g.slot_day::date AS candidate_date FROM generate_series(p_from::timestamp, (greatest(p_from,(now() AT TIME ZONE 'Asia/Tehran')::date)+210)::timestamp,interval '1 day') AS g(slot_day)
     CROSS JOIN jsonb_array_elements(p_rules) x
-    WHERE (extract(dow FROM d)::integer+1)%7=(x->>'weekday')::integer
-      AND (((d::date+coalesce((x->>'offset')::integer,0))+(x->>'end')::time) AT TIME ZONE 'Asia/Tehran')>now()
-    ORDER BY d LIMIT 30
+    WHERE (extract(dow FROM g.slot_day)::integer+1)%7=(x->>'weekday')::integer
+      AND (((g.slot_day::date+coalesce((x->>'offset')::integer,0))+(x->>'end')::time) AT TIME ZONE 'Asia/Tehran')>now()
+    ORDER BY g.slot_day LIMIT 30
   ) future_dates;
   IF horizon IS NULL THEN RAISE EXCEPTION 'empty_schedule'; END IF;
  ELSE horizon:=p_through; END IF;
@@ -71,12 +71,12 @@ BEGIN
  WHERE o.series_id=ser.id AND o.plan_state IN ('accepted','proposed') AND o.ends_at>now() AND o.completion_state='unreported';
  IF deficit=0 THEN RETURN 0; END IF;
  first_day:=ser.generated_through+1;
- SELECT max(day) INTO limit_day FROM (
- SELECT d::date day FROM pharmashift_planning.weekly_rules w
- CROSS JOIN generate_series(first_day::timestamp,(greatest(first_day,(now() AT TIME ZONE 'Asia/Tehran')::date)+210)::timestamp,interval '1 day') d
- WHERE w.series_id=ser.id AND (extract(dow FROM d)::integer+1)%7=w.weekday
- AND (((d::date+w.end_day_offset::integer)+w.end_time) AT TIME ZONE 'Asia/Tehran')>now()
- ORDER BY d,w.start_time LIMIT deficit
+ SELECT max(candidate_date) INTO limit_day FROM (
+ SELECT g.slot_day::date AS candidate_date FROM pharmashift_planning.weekly_rules w
+ CROSS JOIN generate_series(first_day::timestamp,(greatest(first_day,(now() AT TIME ZONE 'Asia/Tehran')::date)+210)::timestamp,interval '1 day') AS g(slot_day)
+ WHERE w.series_id=ser.id AND (extract(dow FROM g.slot_day)::integer+1)%7=w.weekday
+ AND (((g.slot_day::date+w.end_day_offset::integer)+w.end_time) AT TIME ZONE 'Asia/Tehran')>now()
+ ORDER BY g.slot_day,w.start_time LIMIT deficit
  ) next_dates;
  IF limit_day IS NULL THEN RETURN 0; END IF;
  p_target:=limit_day;
