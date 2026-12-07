@@ -60,19 +60,19 @@ export function mountRecurringPlans(root, config) {
     <section class="card planning-top"><div class="ml">عملیات برنامه‌ریزی</div><div class="planning-actions" data-actions><button class="mr" type="button" data-new-plan>ثبت شیفت ثابت</button></div><p role="status" aria-live="polite"></p><p class="mu" data-no-member hidden>برای ساخت برنامه، ابتدا مسئول فنی را به داروخانه متصل کنید.</p>
       <form data-plan-form hidden>
         <div class="recurring-inputs">
-          <label><input name="limit_range" type="checkbox"> تعیین بازه زمانی (اختیاری)</label>
+          <label class="planning-option-line"><span>تعیین بازه زمانی (اختیاری)</span><input name="limit_range" type="checkbox"></label>
           <p class="mu" data-range-note>برنامه از امروز تا زمان پایان دادن به آن ادامه دارد.</p>
           <label data-range-field hidden style="display:none">از تاریخ <input name="from" type="date" required disabled></label>
           <label data-range-field hidden style="display:none">تا تاریخ <input name="through" type="date" required disabled></label>
           <label>ساعت شروع <input name="start" type="time" value="09:00" required></label>
           <label>ساعت پایان <input name="end" type="time" value="13:00" required></label>
-          <label>نرخ ساعتی (${moneyUnit}) <input name="rate" placeholder="وارد کنید" inputmode="numeric" type="text" required></label>
+          <label class="srow planning-rate-line"><span class="k">نرخ ساعتی (${moneyUnit})</span><input name="rate" placeholder="وارد کنید" dir="ltr" inputmode="numeric" type="text" required></label>
           <p class="mu" data-shift-duration aria-live="polite"></p>
         </div>
         <div class="planning-head"><b>انتخاب روزها</b><button class="c" type="button" data-select-days>انتخاب همه</button></div><fieldset class="planning-days"><legend class="planning-sr">روزهای هفته</legend>
           ${weekdays.map((day, i) => `<label title="${day}"><input type="checkbox" name="weekday" value="${i}" aria-label="${day}"><span>${["ش","ی","د","س","چ","پ","ج"][i]}</span></label>`).join(' ')}
         </fieldset><p class="mu" data-day-count aria-live="polite">۰ روز انتخاب شده</p>
-        <div class="recurring-inputs"><label><input name="separate_hours" type="checkbox"> تعیین ساعت جداگانه برای هر روز</label><div data-day-hours hidden></div></div>
+        <div class="recurring-inputs"><label class="planning-option-line"><span>تعیین ساعت جداگانه برای هر روز</span><input name="separate_hours" type="checkbox"></label><div data-day-head hidden class="planning-day-head"><span>روز هفته</span><span>شروع</span><span>پایان</span></div><div data-day-hours hidden></div><p data-weekly-duration class="mu" hidden></p></div>
         <p data-preview aria-live="polite"></p>
         <p data-hours-warning role="status" hidden>بخشی از برنامه خارج از ساعات کاری داروخانه است. می‌توانید ارسال را ادامه دهید.</p>
         <button class="p" type="submit" disabled>ارسال برنامه</button><p data-modal-status role="status" class="planning-modal-status"></p>
@@ -133,13 +133,14 @@ export function mountRecurringPlans(root, config) {
     const chosen=[...form.querySelectorAll('input[name=weekday]:checked')].map(x=>Number(x.value));
     for(const row of [...dayHours.children]){const day=Number(row.dataset.day);if(!chosen.includes(day)){dayTimes.set(day,[row.querySelector('[data-start]').value,row.querySelector('[data-end]').value]);row.remove();}}
     if(separate)for(const day of chosen){if([...dayHours.children].some(x=>Number(x.dataset.day)===day))continue;
-      const row=document.createElement('div');row.className='gc';row.dataset.day=day;
-      row.innerHTML='<p class="mu">'+weekdays[day]+'</p><label>ساعت شروع <input type="time" data-start required></label><label>ساعت پایان <input type="time" data-end required></label><p class="mu" data-day-duration></p>';
+      const row=document.createElement('div');row.className='planning-day-row';row.dataset.day=day;
+      row.innerHTML='<b class="planning-day-name">'+weekdays[day]+'</b><label>ساعت شروع <input type="time" data-start required></label><label>ساعت پایان <input type="time" data-end required></label>';
       const times=dayTimes.get(day)||[form.elements.start.value,form.elements.end.value];
       row.querySelector('[data-start]').value=times[0];row.querySelector('[data-end]').value=times[1];dayHours.append(row);
       decoratePlanningFields(row,config.pick);
+      row.querySelectorAll('button').forEach((button,i)=>button.setAttribute('aria-label',weekdays[day]+'، '+(i?'ساعت پایان':'ساعت شروع')));
     }
-    dayHours.hidden=!separate;dayHours.style.display=separate?'':'none';
+    dayHours.hidden=!separate;dayHours.style.display=separate?'':'none';form.querySelector('[data-day-head]').hidden=!separate;form.querySelector('[data-weekly-duration]').hidden=!separate;
     for(const row of dayHours.children){row.querySelectorAll('input,button').forEach(el=>el.disabled=!separate);}
     for(const control of [form.elements.start,form.elements.end]){const label=control.closest('label');label.hidden=separate;label.style.display=separate?'none':'';control.disabled=separate;label.querySelectorAll('button').forEach(b=>b.disabled=separate);}
   }
@@ -184,7 +185,8 @@ export function mountRecurringPlans(root, config) {
     const describe=(start,end)=>{const d=duration(start,end);return d?'مدت هر شیفت: '+digits.format(Math.floor(d/60))+' ساعت'+(d%60?' و '+digits.format(d%60)+' دقیقه':'')+(end<start?' · پایان در روز بعد':''):'ساعت شروع و پایان باید متفاوت باشند.';};
     const separate=form.elements.separate_hours.checked;
     const common=form.querySelector('[data-shift-duration]');common.hidden=separate;common.textContent=describe(form.elements.start.value,form.elements.end.value);
-    for(const row of dayHours.children)row.querySelector('[data-day-duration]').textContent=describe(row.querySelector('[data-start]').value,row.querySelector('[data-end]').value);
+    const total=draft.rules.reduce((sum,r)=>sum+duration(r.start,r.end),0);const weekly=form.querySelector('[data-weekly-duration]');weekly.textContent='مجموع زمان هفتگی: '+digits.format(Math.floor(total/60))+' ساعت'+(total%60?' و '+digits.format(total%60)+' دقیقه':'');
+    for(const row of dayHours.children){const start=row.querySelector('[data-start]').value,end=row.querySelector('[data-end]').value;const finalButton=row.querySelector('[data-end]').parentElement.querySelector('button');if(finalButton){finalButton.title=describe(start,end);finalButton.classList.toggle('planning-next-day',end<start);}}
     const count = draft.rules.every(r=>duration(r.start,r.end)>0)?occurrences.length:0;
     form.querySelector('[data-hours-warning]').hidden = !occurrences.some(o => config.outsideHours?.(o.date, o.start, o.end));
     form.querySelector('[data-preview]').textContent = count ? (draft.through==null?`${digits.format(count)} نوبت در هفته · بدون تاریخ پایان`:`${digits.format(count)} نوبت`) : 'ساعت، بازه و روزهای هفته را بررسی کنید.';
