@@ -584,7 +584,7 @@ async function chPw(){const c=$('#pf_c').value,v=$('#pf_p').value,w=$('#pf_p2').
  const r=await sb.auth.updateUser({password:v});if(r.error)return fail(r.error);['pf_c','pf_p','pf_p2'].forEach(i=>$('#'+i).value='');msg('رمز عبور تغییر کرد')}
 const EYE='<button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>';
 const pwRow=(id,k,ac)=>`<div class="srow"><span class="k">${k}</span><input id="${id}" type="password" dir="ltr" autocomplete="${ac}">${EYE}</div>`;
-const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.88';
+const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.89';
 const ciOn=()=>{try{return localStorage.getItem('ci_on')=='1'}catch(e){return false}};
 function ciTog(){try{localStorage.setItem('ci_on',ciOn()?'0':'1')}catch(e){}home()}
 function pfHead(){const me=S.me,isPh=me.role=='pharmacist',em=S.email||'',un=S.me.username||(em.endsWith('@'+UDOM)?em.slice(0,-(UDOM.length+1)):em);
@@ -1285,14 +1285,16 @@ async function calMove(d){
  const c=S.cm||tj().slice(0,2),hidden=calHid();
  const selected=calPhs(c).filter(m=>!hidden.includes(String(m.pharmacy_id)));
  let y=c[0],m=c[1]+d;if(m>12){m=1;y++}if(m<1){m=12;y--}
- S.cm=[y,m];S.cd=null;S.planningCalendar=[];
+ S.cm=[y,m];S.cd=null;S.planningCalendar=(S.planningUpcoming||[]).filter(r=>r.shift_date?.startsWith(`${y}/${pad(m)}/`));
  if(hidden.length&&selected.length&&selected.every(m=>m.ended_at)){
   const next=new Set(calPhs(S.cm).map(m=>m.pharmacy_id));
   if(!selected.some(m=>next.has(m.pharmacy_id)))lsSet('cal_hide:'+S.me?.id,'[]');
  }
- home();await loadPlanningDisplay(false);if(S.cm?.[0]===y&&S.cm?.[1]===m)home();
+ const request=S.calendarMoveRequest=(S.calendarMoveRequest||0)+1;
+ await loadPlanningDisplay(false);if(S.calendarMoveRequest===request&&S.cm?.[0]===y&&S.cm?.[1]===m)renderHomeCalendar();
 }
-function calPick(d){S.cd=S.cd==d?null:d;home()}
+function renderHomeCalendar(){const host=$('.home-calendar')||$('.no-pharmacy-calendar');if(!host||S.pg!=='home'){home();return;}const mine=S.me.role==='pharmacist';const list=mine?S.shifts.filter(s=>s.pharmacist_id===S.me.id&&s.status!=='voided'&&s.status!=='rejected').concat(S.plan.filter(s=>s.pharmacist_id===S.me.id)):S.shifts.concat(S.plan);host.innerHTML=calCard(list,mine);}
+function calPick(d){S.cd=S.cd==d?null:d;renderHomeCalendar()}
 const validPhColor=c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c);
 const PHC=["#B8DDD0", "#BDD7ED", "#D0C4E8", "#EAC1CD", "#F2C9B0", "#F0E2AA", "#CEDDAE", "#AEDADD", "#C4C9E2", "#DDCDBB"];
 const PHCN=["سبز نعنایی", "آبی آسمانی", "بنفش اسطوخودوسی", "صورتی گلبهی", "هلویی", "زرد کره‌ای", "سبز پسته‌ای", "آبی فیروزه‌ای", "یاسی خاکستری", "بژ شنی"];
@@ -1340,8 +1342,8 @@ const calHid=()=>{try{const h=JSON.parse(lsGet('cal_hide:'+S.me?.id)||'[]');retu
 const calMulti=()=>calPhs().length>1;
 function calTog(pid){pid=String(pid);const ids=calPhs().map(m=>String(m.pharmacy_id));let h=calHid();const vis=ids.filter(x=>!h.includes(x));
  if(vis.length==ids.length)h=ids.filter(x=>x!=pid);else if(h.includes(pid))h=h.filter(x=>x!=pid);else{h=h.concat(pid);if(ids.every(x=>h.includes(x)))h=[]}
- lsSet('cal_hide:'+S.me?.id,JSON.stringify(h));S.cd=null;home()}
-function calShowAll(){lsSet('cal_hide:'+S.me?.id,'[]');S.cd=null;home()}
+ lsSet('cal_hide:'+S.me?.id,JSON.stringify(h));S.cd=null;renderHomeCalendar()}
+function calShowAll(){lsSet('cal_hide:'+S.me?.id,'[]');S.cd=null;renderHomeCalendar()}
 function calSt(s){if(s.planning)return s.status==='pending'?'p':'n';if(s.incoming)return shSt(s);if(s.pharmacy_id===S.cur)return shSt(s);if(s.status=='planned')return'n';if(s.status=='pending')return'p';if(s.status=='confirmed')return((S.calBal||{})[s.id]?.paid_confirmed||0)>=s.amount?'s':'c';return''}
 function calSrc(list,mine){
  const multi=calMulti(),h=multi?calHid():[];
@@ -2418,7 +2420,7 @@ function supCard(){const s=SUPPORT,o=[];
  if(s.phone)o.push(mrow('user','تماس تلفنی',s.phone,`location.href='tel:${s.phone}'`));
  if(s.email)o.push(mrow('doc','ایمیل',s.email,`location.href='mailto:${s.email}'`));
  return `<div class="settings-support"><section class="support-contact"><div class="gt">ارتباط با پشتیبانی</div>${o.join('')||'<div class="card mu">راه ارتباطی هنوز تنظیم نشده است.</div>'}${s.hours?`<p class="mu" style="margin:4px 6px 10px;font-size:12px">پاسخ‌گویی: ${esc(s.hours)}</p>`:''}
- </section><section class="support-report"><div class="gt">گزارش مشکل</div><div class="card"><p class="mu" style="margin:0 0 10px;line-height:1.9;font-size:13px">اگر خطایی دیدید، اطلاعات فنی حساب و دستگاه را کپی کنید و همراه توضیح مشکل برای پشتیبانی بفرستید. رمز و اطلاعات مالی در آن نیست.</p><button class="p wide" onclick="supCopy(this)">کپی اطلاعات برای پشتیبانی</button><button class="wide" onclick="supportTicketOpen()">ثبت تیکت پشتیبانی</button><button class="wide" onclick="supportTickets()">پیگیری تیکت‌ها</button></div>
+ </section><section class="support-report"><div class="gt">گزارش مشکل</div><div class="card"><p class="mu" style="margin:0 0 10px;line-height:1.9;font-size:13px">اگر خطایی دیدید، اطلاعات فنی حساب و دستگاه را کپی کنید و همراه توضیح مشکل برای پشتیبانی بفرستید. رمز و اطلاعات مالی در آن نیست.</p><div style="display:grid;grid-template-columns:minmax(0,1fr);gap:10px"><button class="p wide" style="width:100%;margin:0" onclick="supportTicketOpen()">ثبت تیکت پشتیبانی</button><button class="wide" style="width:100%;margin:0" onclick="supportTickets()">پیگیری تیکت‌ها</button><button class="wide" style="width:100%;margin:0" onclick="supCopy(this)">کپی اطلاعات برای پشتیبانی</button></div></div>
  </section><section class="support-guides"><div class="gt">پیش از پیام دادن</div>${mrow('book','راهنمای برنامه','توضیح هر بخش',"pfGo('hlp')")}${mrow('help','سؤالات متداول','پاسخ پرسش‌های رایج',"pfGo('faq')")}</section></div>`}
 
 const helpBtn=pg=>((HLP[S.me.role=='pharmacist'?'p':'o']||{})[pg])?`<button class="c rb" onclick="openHelp('${pg}')" aria-label="راهنمای این بخش" style="font-size:19px;font-weight:800">؟</button>`:'';
@@ -2883,12 +2885,15 @@ const _msg=msg;msg=function(t,err){const el=[...document.querySelectorAll('.shw:
  if(el){el.textContent=t;el.className='stoast on'+(err?' e':'');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),3500);return}
  return _msg(t,err)};
 
-function wheel(title,cols,ok,ltr,instant=false){const h=40;
+function wheel(title,cols,ok,ltr,instant=false,dateMode=false){const h=40;
  openSheet(title,`<div class="wh" ${ltr?'dir="ltr"':''}><div class="wband"></div>${cols.map(c=>`<div class="wc">${c.it.map(x=>`<div>${x[1]}</div>`).join('')}</div>`).join('')}</div><button class="p wide" id="wok">تأیید</button>`,2);
  const E=[...document.querySelectorAll('#sh2 .wc')];
- const init=()=>E.forEach((el,i)=>{el.style.scrollBehavior='auto';el.scrollTop=Math.max(0,cols[i].it.findIndex(x=>x[0]==cols[i].v))*h});if(instant)init();else setTimeout(init,30);
- E.forEach((el,i)=>[...el.children].forEach((c,k)=>c.onclick=()=>{el.style.scrollBehavior=instant?'auto':'smooth';el.scrollTop=k*h}));
- $('#wok').onclick=()=>{const v=E.map((el,i)=>cols[i].it[Math.min(cols[i].it.length-1,Math.max(0,Math.round(el.scrollTop/h)))][0]);closeSheet(2);ok(v)}}
+ const value=(el,i)=>cols[i].it[Math.min(cols[i].it.length-1,Math.max(0,Math.round(el.scrollTop/h)))][0];
+ const bind=el=>[...el.children].forEach((c,k)=>c.onclick=()=>{el.style.scrollBehavior=instant||dateMode?'auto':'smooth';el.scrollTop=k*h});
+ const syncDays=()=>{if(!dateMode)return;const n=jalaliMonthDays(Number(value(E[0],0)),Number(value(E[1],1)));if(cols[2].it.length===n)return;const d=Math.min(n,Number(value(E[2],2)));cols[2].it=jalaliDays(n);E[2].innerHTML=cols[2].it.map(x=>'<div>'+x[1]+'</div>').join('');bind(E[2]);E[2].style.scrollBehavior='auto';E[2].scrollTop=(d-1)*h;};
+ const init=()=>{E.forEach((el,i)=>{el.style.scrollBehavior='auto';el.scrollTop=Math.max(0,cols[i].it.findIndex(x=>x[0]==cols[i].v))*h});syncDays()};if(instant)init();else setTimeout(init,30);
+ E.forEach(bind);if(dateMode)E.slice(0,2).forEach(el=>el.addEventListener('scroll',syncDays,{passive:true}));
+ $('#wok').onclick=()=>{syncDays();const v=E.map(value);closeSheet(2);ok(v)}}
 
 function planningPickOccurrence(slots,selected,done){
  const date=v=>new Date(v).toLocaleDateString('fa-IR',{timeZone:'Asia/Tehran',year:'numeric',month:'long',day:'numeric'});
@@ -2924,22 +2929,25 @@ function planningCategory(title,sections){
  }
  sheet.onSheetClose=()=>{nodes.forEach(n=>n.querySelectorAll('.planning-group-empty').forEach(g=>g.classList.remove('planning-group-empty')));nodes.forEach((n,i)=>{if(anchors[i].isConnected)anchors[i].replaceWith(n)});};
 }
+function jalaliMonthDays(y,m){if(m<=6)return 31;if(m<=11)return 30;const [gy,gm,gd]=j2g(y+1,1,1);const last=new Date(Date.UTC(gy,gm-1,gd-1));return Number(new Intl.DateTimeFormat('en-u-ca-persian',{timeZone:'UTC',day:'numeric'}).format(last));}
+const jalaliDays=n=>Array.from({length:n},(_,i)=>[i+1,fdg(i+1)]);
+function dateWheel(title,ys,y,m,d,done){return wheel(title,[{it:ys,v:y},{it:MN.map((n,i)=>[i+1,n]),v:m},{it:jalaliDays(jalaliMonthDays(y,m)),v:Math.min(d,jalaliMonthDays(y,m))}],done,false,true,true)}
 function planningPick(kind,value,done){
- const options=n=>Array.from({length:n},(_,i)=>[pad(i),pad(i)]);
+ const options=n=>Array.from({length:n},(_,i)=>[pad(i),fdg(pad(i))]);
  if(kind==='time'){const raw=String(value||'').split('T').at(-1),[h,m]=/^\d{2}:\d{2}/.test(raw)?raw.slice(0,5).split(':'):['09','00'];
   return wheel('انتخاب ساعت',[{it:options(24),v:h},{it:options(60),v:m}],v=>done(v.join(':')),true,true);}
  const raw=String(value||'').split('T')[0],date=/^\d{4}-\d{2}-\d{2}$/.test(raw)?new Date(raw+'T12:00:00Z'):new Date();
  const parts=d=>{const p=new Intl.DateTimeFormat('en-u-ca-persian',{timeZone:'Asia/Tehran',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(d);return ['year','month','day'].map(k=>Number(p.find(x=>x.type===k).value));};
  const [y,m,d]=parts(date),base=tj('Asia/Tehran')[0],years=[];for(let i=Math.min(y,base-5);i<=Math.max(y,base+10);i++)years.push([i,fdg(i)]);
- wheel('انتخاب تاریخ شمسی',[{it:years,v:y},{it:MN.map((n,i)=>[i+1,n]),v:m},{it:Array.from({length:31},(_,i)=>[i+1,fdg(i+1)]),v:d}],v=>{
+ dateWheel('انتخاب تاریخ شمسی',years,y,m,d,v=>{
   const [gy,gm,gd]=j2g(...v.map(Number)),iso=gy+'-'+pad(gm)+'-'+pad(gd);
   if(parts(new Date(iso+'T12:00:00Z')).join()!==v.map(Number).join())return msg('روز انتخاب‌شده در این ماه معتبر نیست',1);
   done(iso);
- },false,true);
+ });
 }
 function dateTxt(){const s=document.querySelectorAll('#f_d select');return `${fdg(s[2].value)} ${MN[s[1].value-1]} ${fdg(s[0].value)}`}
 function pickDate(){const s=document.querySelectorAll('#f_d select'),ys=[];for(let i=1403;i<=1412;i++)ys.push([i,fdg(i)]);
- wheel('تاریخ شیفت',[{it:ys,v:+s[0].value},{it:MN.map((n,i)=>[i+1,n]),v:+s[1].value},{it:[...Array(31)].map((_,i)=>[i+1,fdg(i+1)]),v:+s[2].value}],v=>{v.forEach((x,i)=>s[i].value=x);$('#v_d').textContent=dateTxt();prev()})}
+ dateWheel('تاریخ شیفت',ys,+s[0].value,+s[1].value,+s[2].value,v=>{v.forEach((x,i)=>s[i].value=x);$('#v_d').textContent=dateTxt();prev()})}
 function pickTime(id){const cur=($('#'+id).value||'09:00').split(':'),H=[...Array(24)].map((_,i)=>[pad(i),pad(i)]),M=[...Array(60)].map((_,i)=>[pad(i),pad(i)]);
  wheel(id=='f_s'?'ساعت شروع':'ساعت پایان',[{it:H,v:cur[0]},{it:M,v:cur[1]}],v=>{$('#'+id).value=v[0]+':'+v[1];$('#v_'+id).textContent=v[0]+':'+v[1];prev()},true)}
 function fkGo(v){$('#f_k').value=v;segSet($('#seg_fk'),v=='done'?0:1)}
@@ -3021,7 +3029,7 @@ const _pfGo=pfGo;pfGo=function(k){if(k=='acc'||k=='bank'){const o=S.pfp;S.pfp=k;
 // ---------- round 3: date wheels everywhere + transaction sheet ----------
 const dTx=(y,m,d)=>`${fdg(d)} ${MN[m-1]} ${fdg(y)}`;
 function pickD(id){const s=document.querySelectorAll('#'+id+' select'),ys=[];for(let i=1403;i<=1412;i++)ys.push([i,fdg(i)]);
- wheel('تاریخ',[{it:ys,v:+s[0].value},{it:MN.map((n,i)=>[i+1,n]),v:+s[1].value},{it:[...Array(31)].map((_,i)=>[i+1,fdg(i+1)]),v:+s[2].value}],v=>{v.forEach((x,i)=>s[i].value=x);const b=document.querySelector('#'+id+' .dbtn');if(b)b.textContent=dTx(v[0],v[1],v[2]);s[0].dispatchEvent(new Event('change',{bubbles:true}))})}
+ dateWheel('تاریخ',ys,+s[0].value,+s[1].value,+s[2].value,v=>{v.forEach((x,i)=>s[i].value=x);const b=document.querySelector('#'+id+' .dbtn');if(b)b.textContent=dTx(v[0],v[1],v[2]);s[0].dispatchEvent(new Event('change',{bubbles:true}))})}
 function entForm(sh,account){
  const ended=endedSub(account);return `<div class="pv"><div class="fm" style="margin-top:8px">
  <label>جایگزین<select id="e_s" ${ended?'disabled':''}>${opt((ended?[account]:S.sub.filter(x=>!endedSub(x))).map(x=>[x.id,x.name]),account?.id||'')}</select></label>
