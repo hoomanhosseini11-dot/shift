@@ -22,7 +22,8 @@ export function mountPlanningWorkflows(root, {rpc, run, config, formatDate, tehr
   const reconcile=config.reconciliationEnabled!==false;
   const money=amount=>config.formatMoney?.(amount)??(Number(amount).toLocaleString('fa-IR')+' ریال');
   const unit=()=>typeof config.moneyUnit==='function'?config.moneyUnit():config.moneyUnit||'ریال';
-  const rateValue=value=>value?(config.toRials?.(value)??Number(value)):null;
+  const rawRate=value=>{const raw=String(value??'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[,٬\s]/g,'');return /^\d+$/.test(raw)&&Number.isSafeInteger(Number(raw))?raw:'';};
+  const rateValue=value=>{const raw=rawRate(value);return raw?(config.toRials?.(raw)??Number(raw)):null;};
   const fmtNumber=value=>Number(value).toLocaleString('fa-IR');
   let selectedDay=config.getSelectedDay?.()||'', filterSubstitutes=()=>{};
   root.closest?.('#recurring-plans')?.addEventListener('planning-day-changed',event=>{
@@ -100,7 +101,8 @@ export function mountPlanningWorkflows(root, {rpc, run, config, formatDate, tehr
     const nameArea=node(kind,'div');nameArea.className='planning-fields';
     const name=input(nameArea,'نام جایگزین','name','text',{maxLength:80});
     const confirm=input(nameArea,'نام واردشده را بررسی کردم','confirmed','checkbox');
-    const rate=input(element,'نرخ توافقی جایگزین ('+unit()+')','rate','number',{min:1,step:1,required:false});
+    const rate=input(element,'نرخ توافقی جایگزین ('+unit()+')','rate','text',{required:false});
+    rate.inputMode='numeric';rate.addEventListener('input',()=>{const raw=rawRate(rate.value);rate.value=raw?fmtNumber(Number(raw)):'';});
     rate.placeholder=batch?'اختیاری':'نرخ توافقی شیفت (پیش‌فرض)';
     if(batch){nameArea.classList.add('batch-name-card');name.placeholder='نام و نام خانوادگی';rate.parentElement.classList.add('batch-rate-card');}
 
