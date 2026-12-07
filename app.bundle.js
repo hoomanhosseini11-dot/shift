@@ -108,31 +108,18 @@ async function requestRecovery(email){
  try{
   const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
   if(error)return msg('ارسال درخواست انجام نشد. لطفاً کمی بعد دوباره تلاش کنید.',1);
-  recoveryEmail=email;recoveryCodeView();
+  recoveryEmail=email;recoveryLinkView();
  }catch(_){msg('ارتباط با سرور برقرار نشد. دوباره تلاش کنید.',1)}finally{recoveryBusy=false}
 }
-function recoveryCodeView(){
+function recoveryLinkView(){
  $('#app').innerHTML=`<div class="ob recovery-view"><div class="logo br">${LOGO}</div><h1>بازیابی رمز عبور</h1>
- <p class="mu recovery-intro">در صورت ثبت بودن ایمیل، کد بازیابی ارسال خواهد شد.</p>
+ <p class="mu recovery-intro">در صورت ثبت بودن ایمیل، لینک بازیابی ارسال خواهد شد. ایمیل خود را باز کنید و دکمه تعیین رمز عبور جدید را بزنید.</p>
  <div class="recovery-address" dir="ltr">${esc(recoveryEmail)}</div>
- <div class="gc recovery-field"><label for="recovery_code">کد تأیید هشت‌رقمی</label><input id="recovery_code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="۰۰۰۰۰۰۰۰"></div>
- <button class="p bigp" id="recovery_verify" onclick="verifyRecoveryCode()">تأیید کد</button>
  <div class="recovery-actions"><button type="button" onclick="requestRecovery(recoveryEmail)">ارسال مجدد</button><button type="button" onclick="recoveryBack(recoveryEmail)">${securityRecovery?'بازگشت به امنیت':'بازگشت به ورود'}</button></div>
  <p class="mu recovery-note">ایمیل را دریافت نکرده‌اید؟ پوشهٔ هرزنامه را نیز بررسی کنید.</p></div>`;
 }
-async function verifyRecoveryCode(){
- if(recoveryBusy)return;
- const token=fa($('#recovery_code').value).trim(),email=recoveryEmail;
- if(!/^\d{8}$/.test(token))return msg('لطفاً کد هشت‌رقمی را وارد کنید.',1);
- recoveryBusy=true;$('#recovery_verify').disabled=true;
- try{
-  const {data,error}=await sb.auth.verifyOtp({email,token,type:'recovery'});
-  if(error||!data?.session)return msg('این کد نامعتبر است یا اعتبار آن پایان یافته است.',1);
-  REC=true;recoveryEmail='';recView();
- }catch(_){msg('ارتباط با سرور برقرار نشد. دوباره تلاش کنید.',1)}finally{recoveryBusy=false;const button=$('#recovery_verify');if(button)button.disabled=false}
-}
 let REC=/type=recovery/.test(location.hash);
-function recView(){$('#app').innerHTML=`<div class="ob"><div class="logo">🔑</div><h1>رمز جدید</h1><p class="mu">یک رمز جدید برای حساب خود انتخاب کنید.</p>
+function recView(){$('#app').innerHTML=`<div class="ob"><div class="logo br">${LOGO}</div><h1>رمز جدید</h1><p class="mu">یک رمز جدید برای حساب خود انتخاب کنید.</p>
  <div class="gc"><div class="srow"><span class="k">رمز جدید</span><input id="n_p" type="password" dir="ltr" autocomplete="new-password"><button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
  <button class="p bigp" onclick="setPw()">ذخیره رمز</button></div>`}
 async function setPw(){const v=$('#n_p').value;if(v.length<8)return msg('رمز حداقل ۸ کاراکتر باشد',1);
@@ -756,7 +743,7 @@ function setPhHistoryTab(tab){
  }
 }
 function securityView(){const googleOrigin=S.prov==='google';const validEmail=validSignupEmail(S.email||'')&&!S.email.endsWith('@'+UDOM);return `<div class="security-view"><div class="sec">روش‌های ورود به حساب</div>${googleAccountCard()}<div class="card security-card"><div class="security-head"><span class="security-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg></span><b>رمز عبور</b><span class="security-status">${googleOrigin?'از طریق ایمیل':'ورود با رمز'}</span></div><p class="mu">${googleOrigin?'برای تعیین یا تغییر رمز عبور، ابتدا ایمیل حساب را تأیید کنید.':'برای تغییر رمز عبور، رمز فعلی خود را وارد کنید.'}</p>${googleOrigin?(validEmail?'<button class="security-action" onclick="securityPasswordRecovery()">تعیین یا تغییر رمز عبور</button>':''):'<button class="security-action" onclick="pwOpen()">تغییر رمز عبور</button>'}</div><div class="sec">مدیریت حساب</div><div class="mg">${mrow('logout','خروج از حساب کاربری','','askLogout()','red')}</div></div>`;}
-function securityPasswordRecovery(){const email=S.email||'';if(!validSignupEmail(email)||email.endsWith('@'+UDOM))return;openSheet('تأیید ایمیل',`<p class="mu security-confirm-text">برای تعیین رمز عبور، کد تأیید به ایمیل حساب شما ارسال می‌شود.</p><div class="security-email" dir="ltr">${esc(email)}</div><div class="security-confirm-actions"><button type="button" onclick="closeSheet(3)">انصراف</button><button type="button" class="p" id="security_send_code">ارسال کد</button></div>`,3);$('#security_send_code').onclick=async()=>{const b=$('#security_send_code');if(b.disabled)return;b.disabled=true;try{securityRecovery=true;await requestRecovery(email);if(recoveryEmail===email)closeSheet(3,true);else securityRecovery=false}finally{b.disabled=false}};}
+function securityPasswordRecovery(){const email=S.email||'';if(!validSignupEmail(email)||email.endsWith('@'+UDOM))return;openSheet('تأیید ایمیل',`<p class="mu security-confirm-text">برای تعیین رمز عبور، لینک بازیابی به ایمیل حساب شما ارسال می‌شود.</p><div class="security-email" dir="ltr">${esc(email)}</div><div class="security-confirm-actions"><button type="button" onclick="closeSheet(3)">انصراف</button><button type="button" class="p" id="security_send_code">ارسال لینک</button></div>`,3);$('#security_send_code').onclick=async()=>{const b=$('#security_send_code');if(b.disabled)return;b.disabled=true;try{securityRecovery=true;await requestRecovery(email);if(recoveryEmail===email)closeSheet(3,true);else securityRecovery=false}finally{b.disabled=false}};}
 function pfCard(){const me=S.me,dt=S.det||{},k=S.pfp,isPh=me.role=='pharmacist',em=S.email||'',un=S.me.username||(em.endsWith('@'+UDOM)?em.slice(0,-(UDOM.length+1)):em),np=S.ms.length;
  if(k=='acc'){const ph=dt.phone||S.contact?.phone||'',row=(k,v)=>`<div class="srow"><span class="k">${k}</span><b class="v" dir="auto" style="text-align:left">${v||'—'}</b></div>`;return `<div id="ac_v"><div class="gc">${row('نام',esc(me.full_name))}${row('نام کاربری',`<bdi dir="ltr">${esc(un)}</bdi>`)}${row('ایمیل',(S.email&&!S.email.endsWith('@'+UDOM))?`<bdi dir="ltr">${esc(S.email)}</bdi>`:'')}${row('استان',esc(S.contact?.province||''))}${row('نقش',(isPh?'مسئول فنی':'مؤسس'))}<div class="srow"><span class="k">شماره موبایل</span><b class="v" id="ac_ph" style="text-align:left"><bdi dir="ltr">${esc(ph)||'—'}</bdi></b></div></div><div class="wl-r" style="margin-top:10px"><button class="p bigp" onclick="accEdit(1)">ویرایش</button></div></div><div id="ac_f" hidden><p class="mu" style="margin:0 4px 10px">فقط شمارهٔ موبایل قابل ویرایش است.</p><div class="fm"><label>شماره موبایل<input id="d_ph" type="tel" inputmode="numeric" dir="ltr" placeholder="09123456789" value="${esc(ph)}" data-o="${esc(ph)}"></label></div><div class="wl-r" style="margin-top:10px"><button class="p bigp" onclick="Promise.resolve(saveDet()).then(()=>accEdit(0,1))">ذخیره</button><button class="bigp wl-s" onclick="accEdit(0)">انصراف</button></div></div>`}
  if(k=='bank')return bkCard(dt);
