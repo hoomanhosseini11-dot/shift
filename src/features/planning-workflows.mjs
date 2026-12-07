@@ -168,7 +168,7 @@ export function mountPlanningWorkflows(root, {rpc, run, config, formatDate, tehr
     const area=section('پایان شیفت ثابت');
     for (const item of series) {
       const row=card(area,'');row.classList.add('planning-sub-row');row.dataset.seriesEnd=item.id;row.dataset.endStatus=item.request?'pending':item.state;
-      detailLine(row,'بازه برنامه',formatDate(item.starts_on)+(item.starts_on===item.ends_on?'':' تا '+formatDate(item.ends_on)));
+      detailLine(row,'بازه برنامه',formatDate(item.starts_on)+(item.ends_on==null?' · بدون تاریخ پایان':item.starts_on===item.ends_on?'':' تا '+formatDate(item.ends_on)));
       if (item.state==='ended') {
         node(row,'p',`آخرین روز حضور: ${endDateLabel(item,item.last_attendance_on)}`);
       } else if (item.request) {
@@ -182,13 +182,13 @@ export function mountPlanningWorkflows(root, {rpc, run, config, formatDate, tehr
             });
           }
         }
-      } else if(item.ends_on>=tehranInput(new Date().toISOString()).slice(0,10)) {
+      } else if(item.ends_on==null||item.ends_on>=tehranInput(new Date().toISOString()).slice(0,10)) {
         const {element,submit}=form(row,shared?'درخواست پایان برنامه':'پایان برنامه',data=>{
           perform('request_series_end',{p_series:item.id,p_version:item.version,
             p_last_attendance:data.has('cancel_before_start')?previousDay(item.starts_on):data.get('date'),p_reason:data.get('reason')},shared?'درخواست پایان ارسال شد.':'برنامه پایان یافت.');
         });
         const firstDay=tehranInput(new Date().toISOString()).slice(0,10);
-        const date=input(element,'آخرین روز حضور','date','date',{min:item.starts_on,max:item.ends_on,value:item.starts_on>firstDay?item.starts_on:firstDay<item.ends_on?firstDay:item.ends_on});
+        const date=input(element,'آخرین روز حضور','date','date',{min:item.starts_on,...(item.ends_on?{max:item.ends_on}:{}),value:item.starts_on>firstDay?item.starts_on:!item.ends_on||firstDay<item.ends_on?firstDay:item.ends_on});
         if(item.starts_on>=firstDay){
           const cancel=input(element,'لغو کامل برنامه پیش از شروع','cancel_before_start','checkbox',{required:false});
           cancel.addEventListener('change',()=>{date.disabled=cancel.checked;date.required=!cancel.checked;});
