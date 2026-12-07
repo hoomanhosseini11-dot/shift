@@ -1,5 +1,5 @@
 // فارماشیفت — سرویس‌ورکر اعلان (Web Push)
-const SHELL='pharmashift-shell-2.8.87-prod-r1';
+const SHELL='pharmashift-shell-2.8.88';
 const shellFiles=['index.html','app.bundle.js','base.css','supabase.min.js','staging-config.js','manifest.webmanifest','icon-192.png','icon-512.png','badge-96.png','src/domain/working-hours.mjs','src/domain/google-account.mjs','src/domain/scheduling.mjs','src/features/planning-workflows.mjs','src/features/recurring-plans.mjs','src/features/planning-ui.mjs','src/features/profile-avatar.mjs','src/ui-refinement-249.css','src/ui-refinement-250.css','src/ui-refinement-251.css','src/ui-refinement-252.css'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{const cache=await caches.open(SHELL);await cache.addAll(shellFiles.map(p=>new URL(p,self.registration.scope).href));await self.skipWaiting();})()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('pharmashift-shell-')&&key!==SHELL)await caches.delete(key);await self.clients.claim();})()));
