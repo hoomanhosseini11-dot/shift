@@ -11,7 +11,7 @@ const timeFormat = new Intl.DateTimeFormat('fa-IR', {
   timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
 const formatDate = value => {const parts=Object.fromEntries(dayFormat.formatToParts(new Date(value.length===10?value+'T12:00:00Z':value)).map(p=>[p.type,p.value]));return parts.day+' '+parts.month+' '+parts.year;};
-const dateRange=(a,b)=>formatDate(a)+(a===b?'':' تا '+formatDate(b));
+const dateRange=(a,b)=>formatDate(a)+(b==null?' · بدون تاریخ پایان':a===b?'':' تا '+formatDate(b));
 const clockRange=(a,b)=>'\u2066'+a+' – '+b+'\u2069';
 
 
@@ -60,8 +60,10 @@ export function mountRecurringPlans(root, config) {
     <section class="card planning-top"><div class="ml">عملیات برنامه‌ریزی</div><div class="planning-actions" data-actions><button class="mr" type="button" data-new-plan>ثبت شیفت ثابت</button></div><p role="status" aria-live="polite"></p><p class="mu" data-no-member hidden>برای ساخت برنامه، ابتدا مسئول فنی را به داروخانه متصل کنید.</p>
       <form data-plan-form hidden>
         <div class="recurring-inputs">
-          <label>از تاریخ <input name="from" type="date" required></label>
-          <label>تا تاریخ <input name="through" type="date" required></label>
+          <label><input name="limit_range" type="checkbox"> تعیین بازه زمانی (اختیاری)</label>
+          <p class="mu" data-range-note>برنامه از امروز تا زمان پایان دادن به آن ادامه دارد.</p>
+          <label data-range-field hidden style="display:none">از تاریخ <input name="from" type="date" required disabled></label>
+          <label data-range-field hidden style="display:none">تا تاریخ <input name="through" type="date" required disabled></label>
           <label>ساعت شروع <input name="start" type="time" value="09:00" required></label>
           <label>ساعت پایان <input name="end" type="time" value="13:00" required></label>
           <label>نرخ ساعتی (${moneyUnit}) <input name="rate" placeholder="وارد کنید" inputmode="numeric" type="number" min="1" step="1" required></label>
@@ -124,11 +126,12 @@ export function mountRecurringPlans(root, config) {
   }
   function readDraft() {
     const fields = new FormData(form);
+    const fromDate=fields.has('limit_range')?fields.get('from'):from;
     const person=fields.get('person')||pharmacistId;
-    const rate=config.agreementRate?config.agreementRate(person,fields.get('from')):(fields.get('rate')===''?0:config.toRials?.(fields.get('rate'))??Number(fields.get('rate')));
+    const rate=config.agreementRate?config.agreementRate(person,fromDate):(fields.get('rate')===''?0:config.toRials?.(fields.get('rate'))??Number(fields.get('rate')));
     return {
-      from: fields.get('from'),
-      through: fields.get('through'),
+      from: fromDate,
+      through: fields.has('limit_range')?fields.get('through'):null,
       rate,person,
       rules: fields.getAll('weekday').map(value => ({
         weekday: Number(value), start: fields.get('start'), end: fields.get('end'),
@@ -139,12 +142,15 @@ export function mountRecurringPlans(root, config) {
 
   function updatePreview() {
     let occurrences = [];
+    const limited=form.elements.limit_range.checked;
+    for(const label of form.querySelectorAll('[data-range-field]')){label.hidden=!limited;label.style.display=limited?'':'none';label.querySelector('input').disabled=!limited;label.querySelectorAll('button').forEach(b=>b.disabled=!limited);}
+    form.querySelector('[data-range-note]').hidden=limited;
     const draft = readDraft();
     form.querySelector('[data-day-count]').textContent=digits.format(draft.rules.length)+' روز انتخاب شده';
     form.querySelector('[data-select-days]').textContent=draft.rules.length===7?'لغو انتخاب همه':'انتخاب همه';
     try {
       occurrences = expandSeries({
-        id: 'preview', from: draft.from, through: draft.through,
+        id: 'preview', from: draft.from, through: draft.through??new Date(new Date(draft.from+'T12:00:00Z').getTime()+6*86400000).toISOString().slice(0,10),
         rules: draft.rules.map(rule => ({...rule, id: String(rule.weekday), endDayOffset: rule.offset})),
       });
     } catch {}
@@ -158,7 +164,7 @@ export function mountRecurringPlans(root, config) {
     form.querySelector('[data-shift-duration]').textContent=duration?'مدت هر شیفت: '+digits.format(Math.floor(duration/60))+' ساعت'+(duration%60?' و '+digits.format(duration%60)+' دقیقه':'')+(end<start?' · پایان در روز بعد':''):'ساعت شروع و پایان باید متفاوت باشند.';
     const count = duration?occurrences.length:0;
     form.querySelector('[data-hours-warning]').hidden = !occurrences.some(o => config.outsideHours?.(o.date, o.start, o.end));
-    form.querySelector('[data-preview]').textContent = count ? `${digits.format(count)} نوبت` : 'بازه و روزهای هفته را بررسی کنید.';
+    form.querySelector('[data-preview]').textContent = count ? (draft.through==null?`${digits.format(count)} نوبت در هفته · بدون تاریخ پایان`:`${digits.format(count)} نوبت`) : 'ساعت، بازه و روزهای هفته را بررسی کنید.';
     submit.disabled = busy || !count || !Number.isSafeInteger(draft.rate) || draft.rate < 1 || !form.checkValidity();
   }
 
@@ -198,7 +204,7 @@ export function mountRecurringPlans(root, config) {
     const states={pending:'در انتظار پذیرش',accepted:'پذیرفته‌شده',rejected:'ردشده',ended:'پایان‌یافته'};
     parent.append(badge(request.status,states[request.status]||'وضعیت برنامه'));
     let count;
-    try {count=expandSeries({id:'preview',from:request.starts_on,through:request.ends_on,
+    try {if(request.ends_on!=null)count=expandSeries({id:'preview',from:request.starts_on,through:request.ends_on,
       rules:rules.map((rule,i)=>({id:String(i),weekday:rule.weekday,start:rule.start_time.slice(0,5),end:rule.end_time.slice(0,5),endDayOffset:rule.end_day_offset||0}))}).length;} catch {}
     const pairs=[['مسئول فنی',personName(request.pharmacist_id)],['بازه',dateRange(request.starts_on,request.ends_on)]];
     if(count!=null)pairs.push(['تعداد نوبت',digits.format(count)]);
@@ -264,7 +270,7 @@ export function mountRecurringPlans(root, config) {
       });
       modalAction(row,'بررسی درخواست برنامه',review,'بررسی و پاسخ به درخواست');
     }
-    return compactRequest(row,active?'شیفت ثابت':'درخواست ثبت شیفت ثابت',dateRange(request.starts_on,request.ends_on)+(config.mode==='founder'?' · '+personName(request.pharmacist_id):''),request.status,(()=>{try{return expandSeries({id:'preview',from:request.starts_on,through:request.ends_on,rules:(request.rules||[]).map((r,i)=>({id:String(i),weekday:r.weekday,start:r.start_time.slice(0,5),end:r.end_time.slice(0,5),endDayOffset:r.end_day_offset||0}))}).length}catch{return null}})());
+    return compactRequest(row,active?'شیفت ثابت':'درخواست ثبت شیفت ثابت',dateRange(request.starts_on,request.ends_on)+(config.mode==='founder'?' · '+personName(request.pharmacist_id):''),request.status,(()=>{try{if(request.ends_on==null)return null;return expandSeries({id:'preview',from:request.starts_on,through:request.ends_on,rules:(request.rules||[]).map((r,i)=>({id:String(i),weekday:r.weekday,start:r.start_time.slice(0,5),end:r.end_time.slice(0,5),endDayOffset:r.end_day_offset||0}))}).length}catch{return null}})());
   }
   function changeDetails(parent,request){
     const states={pending:'در انتظار پذیرش',accepted:'پذیرفته‌شده',rejected:'ردشده',superseded:'اعتبار درخواست پایان یافت'};
@@ -548,7 +554,7 @@ export function mountRecurringPlans(root, config) {
     changeSection.querySelector('ul').replaceChildren(...(changes?.length ? changes.slice().sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending')).map(timeChangeCard) : [item('درخواستی وجود ندارد.',true)]));
     const visibleRequests=requests.slice().sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending'));
     root.querySelector('[data-requests]').replaceChildren(...(visibleRequests.length ? visibleRequests.map(requestCard) : [item('درخواستی وجود ندارد.',true)]));
-    const active=(workflow?.series||[]).filter(r=>(r.state==='accepted'||(r.state==='ended'&&r.last_attendance_on>=from))&&r.ends_on>=from);
+    const active=(workflow?.series||[]).filter(r=>(r.state==='accepted'||(r.state==='ended'&&r.last_attendance_on>=from))&&(r.ends_on==null||r.ends_on>=from));
     const acceptedById=new Map(requests.filter(r=>r.status==='accepted').map(r=>[r.series_id,r]));
     root.querySelector('[data-active-plans]').replaceChildren(...(active.length?active.map(r=>acceptedById.has(r.id)?requestCard({...acceptedById.get(r.id),status:r.state==='ended'?'ended':'accepted'},true):requestCard({...r,series_id:r.id,status:r.state==='ended'?'ended':'accepted',rules:r.rules||[],pharmacist_id:r.pharmacist_id||pharmacistId},true)):[item('برنامه فعالی ثبت نشده است.',true)]));
     for(const r of active){const detail=root.querySelector('[data-active-plans] [data-plan-request="'+r.id+'"] .planning-request-detail');const action=root.querySelector('[data-series-end="'+r.id+'"]');if(detail&&action){const heading=el('h3','planning-detail-heading','مدیریت برنامه');detail.append(heading,action);}}
