@@ -285,10 +285,11 @@ document.addEventListener('DOMContentLoaded',function(){var a=document.getElemen
 <script>
 (function(){
   var loader=document.getElementById('ld'),label=document.getElementById('ldt');
-  var version='2.8.91',registration,updateReload=false;
+  var version='2.8.92',registration,registering=false,updateReload=false;
   function message(text){if(loader&&loader.isConnected){label.textContent=text;loader.classList.add('sl')}}
   function register(){
-    if(!('serviceWorker' in navigator))return;
+    if(!('serviceWorker' in navigator)||registering)return;
+    registering=true;
     navigator.serviceWorker.register('sw.js').then(function(reg){
       registration=reg;
       // Explicit refresh/update only: never reload a live session automatically.
@@ -300,7 +301,7 @@ document.addEventListener('DOMContentLoaded',function(){var a=document.getElemen
         reg.update().then(activate).catch(function(){});
         reg.addEventListener('updatefound',function(){var worker=reg.installing;if(worker)worker.addEventListener('statechange',function(){if(worker.state==='installed')activate()})});
       }
-    }).catch(function(){});
+    }).catch(function(){registering=false});
   }
   function script(src,check,attempt){
     return new Promise(function(resolve,reject){
@@ -311,11 +312,12 @@ document.addEventListener('DOMContentLoaded',function(){var a=document.getElemen
     });
   }
   if(navigator.serviceWorker&&navigator.serviceWorker.controller)register();
+  else setTimeout(register,15000);
   script('supabase.min.js',function(){return !!window.supabase},0)
     .then(function(){return script('staging-config.js?v=2.8.87-prod-r2',function(){return !!window.pharmaShiftStaging},0)})
     .then(function(){return script('app.bundle.js?v='+version,null,0)})
     .then(function(){if(!registration)register()})
-    .catch(function(){message('فایل‌های برنامه کامل دریافت نشدند. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.')});
+    .catch(function(error){register();message('فایل ضروری برنامه دریافت نشد. فایل‌های سالم برای تلاش بعدی حفظ می‌شوند.')});
 })();
 </script>
 </body>

@@ -1,5 +1,5 @@
 // فارماشیفت — کش نسخه سالم و اعلان Web Push
-const VERSION='2.8.91';
+const VERSION='2.8.92';
 const SHELL='pharmashift-shell-'+VERSION;
 const shellFiles=['index.html','app.bundle.js','base.css','supabase.min.js','staging-config.js','manifest.webmanifest','icon-192.png','icon-512.png','badge-96.png','src/domain/working-hours.mjs','src/domain/google-account.mjs','src/domain/scheduling.mjs','src/features/planning-workflows.mjs','src/features/recurring-plans.mjs','src/features/planning-ui.mjs','src/features/profile-avatar.mjs','src/ui-refinement-249.css','src/ui-refinement-250.css','src/ui-refinement-251.css','src/ui-refinement-252.css'];
 const scope=new URL(self.registration.scope);
@@ -13,7 +13,7 @@ async function completeDownload(url,timeout=45000){
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),timeout);
  try{
-  const response=await fetch(url,{cache:'reload',signal:controller.signal});
+  const response=await fetch(url,{cache:url.includes('app.bundle.js?v=')||url.endsWith('/supabase.min.js')?'default':'reload',signal:controller.signal});
   if(!response.ok||response.status!==200)throw Error('Shell download failed: '+response.status);
   // Await the entire body, not just HTTP headers. An interrupted transfer cannot enter the shell.
   const copy=response.clone();
@@ -21,21 +21,34 @@ async function completeDownload(url,timeout=45000){
   return response;
  }finally{clearTimeout(timer)}
 }
+async function validShellAsset(p,response){
+ if(!response||response.status!==200)return false;
+ if(p==='index.html')return (await response.clone().text()).includes("version='"+VERSION+"'");
+ if(p==='app.bundle.js')return (await response.clone().text()).includes("APPV='"+VERSION+"'");
+ return true;
+}
+function timeoutFor(p){return /^(app\.bundle|supabase\.min)\.js$/.test(p)?120000:35000}
+async function cacheAsset(cache,p){
+ const key=assetURL(p),old=await cache.match(key);
+ if(await validShellAsset(p,old))return;
+ const response=await completeDownload(downloadURL(p),timeoutFor(p));
+ if(!await validShellAsset(p,response))throw Error('Shell version mismatch: '+p);
+ await cache.put(key,response);
+}
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(SHELL);
- try{
-  // Limit competing downloads on slow connections.
-  for(let i=0;i<shellFiles.length;i+=3){
-   const results=await Promise.allSettled(shellFiles.slice(i,i+3).map(async p=>{
-    const response=await completeDownload(downloadURL(p));
-    if(p==='index.html'&&!(await response.clone().text()).includes('2.8.91'))throw Error('HTML version mismatch');
-    if(p==='app.bundle.js'&&!(await response.clone().text()).includes("APPV='2.8.91'"))throw Error('Bundle version mismatch');
-    await cache.put(assetURL(p),response);
-   }));
-   const failure=results.find(r=>r.status==='rejected');if(failure)throw failure.reason;
-  }
- }catch(error){await caches.delete(SHELL);throw error}
- // A failed or incomplete upgrade must never displace the active version.
+ const failures=[];
+ // Small files first; a failed large file must not prevent other files being saved.
+ const heavy=['supabase.min.js','app.bundle.js'];
+ const small=shellFiles.filter(p=>!heavy.includes(p));
+ for(let i=0;i<small.length;i+=3){
+  const results=await Promise.allSettled(small.slice(i,i+3).map(p=>cacheAsset(cache,p)));
+  failures.push(...results.filter(r=>r.status==='rejected'));
+ }
+ // Download large files one at a time on slow connections.
+ for(const p of heavy){try{await cacheAsset(cache,p)}catch(error){failures.push({reason:error})}}
+ if(failures.length)throw Error('Shell incomplete; completed files retained: '+failures.length);
+ // Install succeeds only once all required files are present. Cache survives failed install.
 })()));
 self.addEventListener('message',event=>{
  if(event.data?.type==='PHARMASHIFT_ACTIVATE')event.waitUntil(self.skipWaiting());
@@ -49,8 +62,14 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
 async function shellResponse(path){
  const cache=await caches.open(SHELL);
  const response=await cache.match(assetURL(path));
- if(response)return response;
- return completeDownload(downloadURL(path),15000);
+ if(await validShellAsset(path,response))return response;
+ try{
+  await cacheAsset(cache,path);
+  return (await cache.match(assetURL(path)));
+ }catch(error){
+  if(path==='index.html')return new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>فارماشیفت</title><main style="font-family:sans-serif;text-align:center;padding:48px"><h2>اتصال برقرار نشد</h2><p>فایل‌های برنامه هنوز کامل دریافت نشده‌اند.</p><button onclick="location.reload()">تلاش دوباره</button></main></html>',{headers:{'Content-Type':'text/html; charset=utf-8'},status:503});
+  throw error;
+ }
 }
 self.addEventListener('fetch',event=>{
  const req=event.request,url=new URL(req.url);
