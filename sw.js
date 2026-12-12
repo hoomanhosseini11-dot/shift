@@ -1,5 +1,5 @@
 // فارماشیفت — کش نسخه سالم و اعلان Web Push
-const VERSION='2.8.92';
+const VERSION='2.8.111';
 const SHELL='pharmashift-shell-'+VERSION;
 const shellFiles=['index.html','app.bundle.js','base.css','supabase.min.js','staging-config.js','manifest.webmanifest','icon-192.png','icon-512.png','badge-96.png','src/domain/working-hours.mjs','src/domain/google-account.mjs','src/domain/scheduling.mjs','src/features/planning-workflows.mjs','src/features/recurring-plans.mjs','src/features/planning-ui.mjs','src/features/profile-avatar.mjs','src/ui-refinement-249.css','src/ui-refinement-250.css','src/ui-refinement-251.css','src/ui-refinement-252.css'];
 const scope=new URL(self.registration.scope);
