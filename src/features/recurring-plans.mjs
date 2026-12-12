@@ -59,23 +59,33 @@ export function mountRecurringPlans(root, config) {
     <div class="planning-side"><section class="card planning-day-card"><div class="ml" data-selected-title>نوبت‌های روز</div><ul data-calendar></ul></section>
     <section class="card planning-top"><div class="ml">عملیات برنامه‌ریزی</div><div class="planning-actions" data-actions><button class="mr" type="button" data-new-plan>ثبت شیفت ثابت</button></div><p role="status" aria-live="polite"></p><p class="mu" data-no-member hidden>برای ساخت برنامه، ابتدا مسئول فنی را به داروخانه متصل کنید.</p>
       <form data-plan-form hidden>
-        <div class="recurring-inputs">
-          <label class="planning-option-line"><span>تعیین بازه زمانی (اختیاری)</span><input name="limit_range" type="checkbox"></label>
+        <div class="gc recurring-inputs shift-form-group" data-plan-dates>
+          <label class="srow shift-form-field"><span class="k">تعیین بازه زمانی (اختیاری)</span><span class="shift-form-switch"><input name="limit_range" type="checkbox" role="switch"><span class="ios" aria-hidden="true"></span></span></label>
           <p class="mu" data-range-note>برنامه از امروز تا زمان پایان دادن به آن ادامه دارد.</p>
           <label data-range-field hidden style="display:none">از تاریخ <input name="from" type="date" required disabled></label>
           <label data-range-field hidden style="display:none">تا تاریخ <input name="through" type="date" required disabled></label>
+        </div>
+        <div class="gc recurring-inputs shift-form-group" data-plan-hours>
           <label>ساعت شروع <input name="start" type="time" value="09:00" required></label>
           <label>ساعت پایان <input name="end" type="time" value="13:00" required></label>
-          <label class="srow planning-rate-line"><span class="k">نرخ ساعتی (${moneyUnit})</span><input name="rate" placeholder="وارد کنید" dir="ltr" inputmode="numeric" type="text" required></label>
-          <p class="mu" data-shift-duration aria-live="polite"></p>
+        </div>
+        <div class="gc recurring-inputs shift-form-group">
+          <label class="srow planning-rate-line shift-form-field"><span class="k">نرخ ساعتی (${moneyUnit})</span><input name="rate" placeholder="وارد کنید" dir="ltr" inputmode="numeric" type="text" required></label>
         </div>
         <div class="planning-head"><b>انتخاب روزها</b><button class="c" type="button" data-select-days>انتخاب همه</button></div><fieldset class="planning-days"><legend class="planning-sr">روزهای هفته</legend>
           ${weekdays.map((day, i) => `<label title="${day}"><input type="checkbox" name="weekday" value="${i}" aria-label="${day}"><span>${["ش","ی","د","س","چ","پ","ج"][i]}</span></label>`).join(' ')}
         </fieldset><p class="mu" data-day-count aria-live="polite">۰ روز انتخاب شده</p>
-        <div class="recurring-inputs"><label class="planning-option-line"><span>تعیین ساعت جداگانه برای هر روز</span><input name="separate_hours" type="checkbox"></label><div data-day-head hidden class="planning-day-head"><span>روز هفته</span><span>شروع</span><span>پایان</span></div><div data-day-hours hidden></div><p data-weekly-duration class="mu" hidden></p></div>
-        <p data-preview aria-live="polite"></p>
+        <div class="gc recurring-inputs shift-form-group">
+          <label class="srow shift-form-field"><span class="k">تعیین ساعت جداگانه برای هر روز</span><span class="shift-form-switch"><input name="separate_hours" type="checkbox" role="switch"><span class="ios" aria-hidden="true"></span></span></label>
+          <div data-day-head hidden class="planning-day-head"><span>روز هفته</span><span>شروع</span><span>پایان</span></div>
+          <div data-day-hours hidden></div><p data-weekly-duration class="mu" hidden></p>
+        </div>
+        <div class="pv shift-form-preview">
+          <p class="mu" data-shift-duration aria-live="polite"></p>
+          <p data-rate-preview class="mu" aria-live="polite" hidden></p><p data-preview aria-live="polite"></p>
+        </div>
         <p data-hours-warning role="status" hidden>بخشی از برنامه خارج از ساعات کاری داروخانه است. می‌توانید ارسال را ادامه دهید.</p>
-        <button class="p" type="submit" disabled>ارسال برنامه</button><p data-modal-status role="status" class="planning-modal-status"></p>
+        <button class="p wide" type="submit" disabled>ارسال برنامه</button><p data-modal-status role="status" class="planning-modal-status"></p>
       </form>
     </section></div><section class="card"><div class="planning-head"><div class="ml">درخواست‌ها</div><span class="planning-request-count" data-pending-count>۰</span></div><div data-request-group><h3>درخواست‌های برنامه</h3><ul data-requests></ul></div>
       <div data-request-group data-time-changes hidden><h3>درخواست‌های تغییر ساعت</h3><ul></ul></div></section>
@@ -95,10 +105,11 @@ export function mountRecurringPlans(root, config) {
   form.elements.through.value = through;
   const members=config.founderMembers||[];
   if(members.length){
-    const label=document.createElement('label');label.textContent='مسئول فنی ';
+    const label=document.createElement('label');label.className='srow shift-form-field';
+    const caption=document.createElement('span');caption.className='k';caption.textContent='مسئول فنی';
     const select=document.createElement('select');select.name='person';select.required=true;
     for(const m of members){const option=document.createElement('option');option.value=m.id;option.textContent=m.name;select.append(option);}
-    label.append(select);form.prepend(label);
+    label.append(caption,select);form.querySelector('[data-plan-dates]').prepend(label);
   }
   const canCreate=!!pharmacistId||members.length>0;
   form.hidden=!canCreate||!!config.openForm;newButton.hidden=!canCreate;root.querySelector('[data-no-member]').hidden=canCreate;
@@ -142,6 +153,7 @@ export function mountRecurringPlans(root, config) {
     }
     dayHours.hidden=!separate;dayHours.style.display=separate?'':'none';form.querySelector('[data-day-head]').hidden=!separate;form.querySelector('[data-weekly-duration]').hidden=!separate;
     for(const row of dayHours.children){row.querySelectorAll('input,button').forEach(el=>el.disabled=!separate);}
+    form.querySelector('[data-plan-hours]').hidden=separate;
     for(const control of [form.elements.start,form.elements.end]){const label=control.closest('label');label.hidden=separate;label.style.display=separate?'none':'';control.disabled=separate;label.querySelectorAll('button').forEach(b=>b.disabled=separate);}
   }
   function readDraft() {
@@ -187,6 +199,7 @@ export function mountRecurringPlans(root, config) {
     const common=form.querySelector('[data-shift-duration]');common.hidden=separate;common.textContent=describe(form.elements.start.value,form.elements.end.value);
     const total=draft.rules.reduce((sum,r)=>sum+duration(r.start,r.end),0);const weekly=form.querySelector('[data-weekly-duration]');weekly.textContent='مجموع زمان هفتگی: '+digits.format(Math.floor(total/60))+' ساعت'+(total%60?' و '+digits.format(total%60)+' دقیقه':'');
     for(const row of dayHours.children){const start=row.querySelector('[data-start]').value,end=row.querySelector('[data-end]').value;const finalButton=row.querySelector('[data-end]').parentElement.querySelector('button');if(finalButton){finalButton.title=describe(start,end);finalButton.classList.toggle('planning-next-day',end<start);}}
+    const ratePreview=form.querySelector('[data-rate-preview]');ratePreview.hidden=!(draft.rate>0);ratePreview.textContent=draft.rate>0?'نرخ قابل ثبت: '+money(draft.rate)+' در ساعت':'';
     const count = draft.rules.every(r=>duration(r.start,r.end)>0)?occurrences.length:0;
     form.querySelector('[data-hours-warning]').hidden = !occurrences.some(o => config.outsideHours?.(o.date, o.start, o.end));
     form.querySelector('[data-preview]').textContent = count ? (draft.through==null?`${digits.format(count)} نوبت در هفته · بدون تاریخ پایان`:`${digits.format(count)} نوبت`) : 'ساعت، بازه و روزهای هفته را بررسی کنید.';
@@ -344,7 +357,7 @@ export function mountRecurringPlans(root, config) {
           <label><input type="radio" name="scope" value="one" checked><span>فقط همین نوبت</span></label>
           <label><input type="radio" name="scope" value="following"><span>همین نوبت و نوبت‌های بعدی</span></label>
         </fieldset>
-        <div class="recurring-inputs">
+        <div class="gc recurring-inputs shift-form-group">
           <label>ساعت شروع پیشنهادی <input name="start" type="time" required></label>
           <label>ساعت پایان پیشنهادی <input name="end" type="time" required></label>
         </div>
@@ -402,7 +415,7 @@ export function mountRecurringPlans(root, config) {
       const entry = document.createElement('div');
       entry.innerHTML = `
         <form data-work-form>
-          <div class="recurring-inputs">
+          <div class="gc recurring-inputs shift-form-group">
             <label>شروع واقعی <input name="start" type="datetime-local" required></label>
             <label>پایان واقعی <input name="end" type="datetime-local" required></label>
           </div>
@@ -660,5 +673,6 @@ export async function mountHomeDueWork(root,config){
     const title=document.createElement('div');title.className='gt';title.textContent='شیفت‌های نیازمند ثبت کارکرد';
     root.replaceChildren(title);root.hidden=false;
     await renderDueWorkCards(root,due,matching,{config,run,rpc:config.rpc,formatDate,tehranInput});
+    if(root.isConnected)config.compactPreview?.(root);
   }catch{if(root.isConnected){root.hidden=false;root.textContent='یادآوری‌های ثبت کارکرد قابل دریافت نیستند.';root.className='card mu';}}
 }

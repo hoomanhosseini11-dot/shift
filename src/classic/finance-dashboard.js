@@ -1,8 +1,8 @@
 // ---------- درآمد، پروفایل، کپی کد، به‌روزرسانی ----------
 const mkM=(y,m)=>`${y}/${pad(m)}`;
 async function loadInc(){S.inc=[];S.incS=[];if(S.me.role!='pharmacist')return;
- const mine=new Set(S.ms.map(m=>String(m.pharmacy_id)));
- const r=await fetchAll(()=>sb.from('payments').select('*').eq('status','confirmed').order('id'));if(r.error)return fail(r.error);
+ const mine=new Set(S.ms.map(m=>String(m.pharmacy_id)));if(!mine.size)return;
+ const r=await fetchAll(()=>sb.from('payments').select('id,pharmacy_id,pharmacist_id,paid_date,amount').in('pharmacy_id',[...mine]).eq('pharmacist_id',S.me.id).eq('status','confirmed').order('id'));if(r.error)return fail(r.error);
  S.inc=r.data.filter(p=>mine.has(String(p.pharmacy_id))&&(p.pharmacist_id===undefined||p.pharmacist_id==S.me.id)).map(p=>({ph:p.pharmacy_id,d:p.paid_date,a:p.amount}));
  const per=S.ms.filter(m=>!m.pharmacies.owner_id).map(m=>m.pharmacy_id);
  if(per.length){const q=await fetchAll(()=>sb.from('shifts').select('pharmacy_id,shift_date,amount,status,pharmacist_id').in('pharmacy_id',per).eq('status','confirmed').eq('pharmacist_id',S.me.id).order('id'));
@@ -13,7 +13,17 @@ async function loadInc(){S.inc=[];S.incS=[];if(S.me.role!='pharmacist')return;
   if(x.error||y.error)return;
   const bl={},ps=new Set(per.map(String));y.data.forEach(b=>bl[b.shift_id]=+b.paid_confirmed||0);
   S.incS=x.data.map(s=>({id:s.id,ph:String(s.pharmacy_id),d:s.shift_date,h:s.hours,t:s.amount,sub:String(s.substitute_name||'').trim(),st:s.start_time,en:s.end_time,a:ps.has(String(s.pharmacy_id))?s.amount:Math.min(bl[s.id]||0,s.amount)})).filter(s=>s.a>0)}catch(e){}}
-async function refreshAll(){void syncPrivateShifts();if(!await loadMs())return;await loadSub();await loadCr();await loadPlanningPilot(S.me.id);await syncSubNames();home();if(S.pg==='pln')await $('#recurring-plans')?.planningRefresh?.();msg('اطلاعات به‌روز شد')}
+let manualRefreshBusy=false;
+function paintRefreshBusy(){document.querySelectorAll('button[onclick="refreshAll()"]').forEach(b=>{b.disabled=manualRefreshBusy;b.setAttribute('aria-busy',String(manualRefreshBusy));b.innerHTML=manualRefreshBusy?'<span class="refresh-dots" aria-hidden="true"><i></i><i></i><i></i></span>':'↻';});}
+async function refreshAll(silent=false){
+ if(S.offlineOnly)return retryOfflineConnection(!silent);
+ if(manualRefreshBusy||RT.run||offlineRetryBusy||!S.me)return;
+ if(!navigator.onLine)return msg('اتصال اینترنت برقرار نیست.',1);
+ const uid=S.me.id,started=performance.now();let refreshed=false;manualRefreshBusy=true;paintRefreshBusy();
+ try{if(!await loadMs()||S.me?.id!==uid||S.offlineReadyPh!==S.cur||S.loadedPh!==S.cur||!navigator.onLine)return;await Promise.all([loadSubPair(),loadPlanningPilot(uid)]);if(S.me?.id!==uid)return;await syncSubNames();if(S.me?.id!==uid)return;const y=window.scrollY;home();window.scrollTo(0,y);paintRefreshBusy();if(S.pg==='pln')await $('#recurring-plans')?.planningRefresh?.();if(!connectionDataReady(uid))return;void syncPrivateShifts();if(!silent)msg('اطلاعات به‌روز شد');refreshed=true}
+ catch(e){if(S.me?.id===uid)fail(e)}
+ finally{manualRefreshBusy=false;paintRefreshBusy();if(S.me?.id===uid)void productSample(refreshed?'refresh':'refresh_error',performance.now()-started);}
+}
 function incTile(){const t=tj(),c=mkM(t[0],t[1]),pm=t[1]==1?mkM(t[0]-1,12):mkM(t[0],t[1]-1),I=incL(),
  sum=(k,cap)=>I.filter(x=>String(x.d).startsWith(k+'/')&&(!cap||+String(x.d).split('/')[2]<=cap)).reduce((a,x)=>a+x.a,0),a=sum(c),b=sum(pm,t[2]),d=b?Math.round((a-b)/b*100):null;
  return tile('درآمد خالص این ماه',ru(a),`${RL()} — بر اساس ماه شیفت${d==null?'':` — <span dir="ltr" style="unicode-bidi:isolate">${d>=0?'▲':'▼'} ${pn(Math.abs(d))}٪</span> نسبت به ماه قبل تا همین روز`}`)}

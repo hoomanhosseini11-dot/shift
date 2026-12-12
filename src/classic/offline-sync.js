@@ -1,12 +1,68 @@
+let connectionState='',connectionTimer,offlineEventTimer;
+function connectionBanner(state){
+ connectionState=state;
+ const el=document.getElementById?.('connection-status');if(!el)return;
+ clearTimeout(connectionTimer);
+ const labels={
+  offline:navigator.onLine?'به سرور وصل نشدیم. اطلاعات ذخیره‌شده را می‌بینید.':'اینترنت قطع است. شیفت‌های شخصی روی گوشی ذخیره می‌شوند.',
+  syncing:'در حال ارسال شیفت‌های ذخیره‌شده…',
+  success:'اطلاعات به‌روز شدند',
+  pending:'شیفت ثبت‌نشده دارید. جزئیات را در بخش شیفت‌ها ببینید.',
+  waiting:'شیفت روی گوشی ذخیره شده و منتظر ارسال است.',
+  draft:'ابتدا شیفتی را که در حال وارد کردن هستید ذخیره کنید.'
+ };
+ el.hidden=!labels[state];el.dataset.state=state;el.textContent=labels[state]||'';
+ if(typeof updateProfileNoticeLayout==='function')updateProfileNoticeLayout();
+ if(state==='success')connectionTimer=setTimeout(()=>connectionBanner(''),3000);
+}
+// The connection indicator is cleared only after a verified server data load.
+function connectionDataReady(uid){
+ if(S.me?.id!==uid||S.offlineOnly||!navigator.onLine||S.offlineReadyPh!==S.cur||S.loadedPh!==S.cur)return false;
+ const rows=privateQueue(uid);
+ if(rows.length)connectionBanner(privateSyncing.has(uid)?'syncing':privateQueueStatus(rows));
+ else if(['offline','syncing','draft','waiting','pending'].includes(connectionState))connectionBanner('success');
+ return true;
+}
+function resumeConnection(){
+ if(!S.me||!navigator.onLine)return;
+ if(S.offlineOnly){void retryOfflineConnection();return;}
+ if(['offline','draft'].includes(connectionState)){if(!uiBusy())void refreshAll(true);return;}
+ void syncPrivateShifts();
+}
+const privateTransportAbort=value=>/\b(?:AbortError|TimeoutError)\b|fetch is aborted|failed to fetch|load failed|networkerror/i.test(String(value||''));
+const privateNeedsReview=row=>row.state==='conflict'||(row.state==='error'&&!privateTransportAbort(row.reason));
+const privateQueueStatus=rows=>rows.some(privateNeedsReview)?'pending':'waiting';
+function updatePrivateQueueNotice(uid){
+ if(S.me?.id!==uid||S.offlineOnly||!navigator.onLine||!['waiting','pending'].includes(connectionState))return;
+ const rows=privateQueue(uid);
+ connectionBanner(rows.length?privateQueueStatus(rows):'');
+}
+function queuedShiftDate(value){
+ const date=String(value??'');
+ if(/^\d{4}-\d{2}-\d{2}$/.test(date)){
+  const day=new Date(date+'T12:00:00Z');
+  if(Number.isFinite(day.getTime()))return day.toLocaleDateString('fa-IR-u-ca-persian',{day:'numeric',month:'long',timeZone:'UTC'});
+ }
+ return /^\d{4}\/\d{2}\/\d{2}$/.test(date)?jd(date):'';
+}
 function privateQueueCards(){
- let rows;try{rows=privateQueue()}catch(_){return '<div class="card mu">صف آفلاین قابل خواندن نیست.</div>';}
+ let rows;try{rows=privateQueue()}catch(_){return '<div class="card mu">شیفت‌های ذخیره‌شده روی گوشی قابل نمایش نیستند.</div>';}
  if(!rows.length)return '';
- return '<div class="gt">شیفت‌های در صف همگام‌سازی</div>'+rows.map(r=>`<div class="card"><b>${esc(phNm(r.draft.p_pharmacy)||'داروخانهٔ شخصی')} · ${esc(r.draft.p_date)} · ${esc(r.draft.p_start)}–${esc(r.draft.p_end)}</b>
- <p>مبلغ محلی: ${fmt(Number(r.draft.value))} ریال · ${r.draft.mode==='hourly'?'ساعتی':'کل'}</p><p class="mu">${r.state==='conflict'?'تعارض؛ نیازمند تصمیم شما':r.state==='error'?'ثبت ناموفق؛ نیازمند بررسی':'در انتظار اینترنت / همگام‌سازی'}</p>
- ${r.server? `<p>شیفت موجود: ${esc(r.server.date)} · ${esc(r.server.start)} تا ${esc(r.server.end)}${r.server.amount==null?'':' · '+fmt(Number(r.server.amount))+' ریال'}</p>`:''}
- ${r.reason?`<p class="mu">${esc(r.reason==='membership_changed'?'وضعیت عضویت تغییر کرده است':['overlap','planning_overlap'].includes(r.reason)?'شیفت یا برنامهٔ موجود با درخواست هم‌پوشانی دارد':r.reason)}</p>`:''}
- <button type="button" onclick="retryPrivateShift('${esc(r.id)}')">تلاش مجدد</button>
- ${r.state==='conflict'||r.state==='error'?`<button type="button" onclick="discardPrivateShift('${esc(r.id)}')">کنارگذاشتن درخواست محلی</button>`:''}</div>`).join('');
+ return '<div class="gt">شیفت‌های ثبت‌نشده</div>'+rows.map(r=>{
+  const d=r.draft, minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5)), duration=(minutes(d.p_end)-minutes(d.p_start)+1440)%1440, hours=duration/60;
+  const needsReview=privateNeedsReview(r);
+  const overlap=['overlap','planning_overlap'].includes(r.reason);
+  const state=needsReview?['x',overlap?'تداخل ساعت':'ثبت نشد']:['p','در انتظار ارسال'];
+  const shift={id:r.id,shift_date:d.p_date,start_time:d.p_start,end_time:d.p_end,hours,amount:d.mode==='hourly'?Math.round(Number(d.value)*hours):Number(d.value)};
+  const existingDate=queuedShiftDate(r.server?.date);
+  const existing=r.server?.start&&r.server?.end?'<small>شیفت یا برنامهٔ موجود · '+esc([
+   existingDate,r.server.start+' تا '+r.server.end,r.server.amount==null?'':fmt(Number(r.server.amount))+' '+RL()
+  ].filter(Boolean).join(' · '))+'</small>':'';
+  const detail=overlap?'در این بازه شیفت یا برنامهٔ دیگری دارید.':r.reason==='membership_changed'?'همکاری شما با این داروخانه تغییر کرده است.':'این شیفت ثبت نشد. دوباره تلاش کنید.';
+  const info='<small class="mu">این شیفت روی گوشی ذخیره شده است.</small>'+(needsReview?'<small class="mu">'+detail+'</small>'+existing:'');
+  const actions=(needsReview||r.state==='error')?`<button type="button" onclick="retryPrivateShift('${esc(r.id)}')">دوباره امتحان کنید</button>`+(needsReview?`<button type="button" onclick="discardPrivateShift('${esc(r.id)}')">حذف از صف</button>`:''):'';
+  return shiftWorkCard(shift,phNm(d.p_pharmacy)||'داروخانهٔ شخصی',state,info,actions);
+ }).join('');
 }
 const privateSyncing=new Set();
 async function syncPrivateShifts(){
@@ -17,27 +73,52 @@ async function syncPrivateShifts(){
 async function runPrivateSync(){
  const uid=S.me?.id;if(!uid||S.offlineOnly||!navigator.onLine||privateSyncing.has(uid))return;
  privateSyncing.add(uid);let changed=false,saved=false;
+ const pending=privateQueue(uid).some(r=>r.state==='waiting'||(r.state==='error'&&privateTransportAbort(r.reason)));if(pending)connectionBanner('syncing');
  try{
   for(const row of privateQueue(uid)){
-   if(S.me?.id!==uid||row.state!=='waiting'||!navigator.onLine)continue;
+   if(S.me?.id!==uid||(row.state!=='waiting'&&!(row.state==='error'&&privateTransportAbort(row.reason)))||!navigator.onLine)continue;
    if(!localStorage.getItem(row.key))continue;
+   if(row.state==='error'){localStorage.setItem(row.key,JSON.stringify({...row,state:'waiting',reason:null}));changed=true;}
    const {data,error}=await sb.rpc('phase1_sync_private_shift',{p_operation:row.id,p_draft:row.draft}).abortSignal(AbortSignal.timeout(15000));
    if(S.me?.id!==uid)return;
    if(!localStorage.getItem(row.key))continue;
-   if(error){if(!navigator.onLine||!error.code||['57014','PGRST000','PGRST001','PGRST002','PGRST003','PGRST301','40001','40P01','53300','57P01'].includes(error.code))break;
+   if(error){if(!navigator.onLine||privateTransportAbort(error.message)||!error.code||['57014','PGRST000','PGRST001','PGRST002','PGRST003','PGRST301','40001','40P01','53300','57P01'].includes(error.code))break;
     localStorage.setItem(row.key,JSON.stringify({...row,state:'error',reason:error.message}));changed=true;continue;}
    if(data?.status==='saved'){localStorage.removeItem(row.key);changed=saved=true;}
    else if(data?.status==='conflict'){localStorage.setItem(row.key,JSON.stringify({...row,state:'conflict',reason:data.reason,server:data.server_shift||null}));changed=true;}
   }
   if(saved&&S.me?.id===uid)await loadShifts();
  }catch(_){/* Uncertain transport outcome: keep operation for retry. */}
- finally{privateSyncing.delete(uid);if(changed&&S.me?.id===uid&&!uiBusy())home();}
+ finally{privateSyncing.delete(uid);if(S.me?.id===uid){if(!navigator.onLine||S.offlineOnly){if(S.offlineOnly||offlineEventTimer===undefined)connectionBanner('offline');}else if(pending){const left=privateQueue(uid);connectionBanner(left.length?(privateQueueStatus(left)):saved?'success':'');}if(changed&&!uiBusy())home();}}
 }
-function retryPrivateShift(id){if(privateSyncing.has(S.me?.id))return msg('همگام‌سازی در حال انجام است',1);const row=privateQueue().find(r=>r.id===id);if(!row)return;localStorage.setItem(row.key,JSON.stringify({...row,state:'waiting',reason:null,server:null}));home();void syncPrivateShifts();}
-function discardPrivateShift(id){const row=privateQueue().find(r=>r.id===id);if(!row||!['conflict','error'].includes(row.state))return;askYes('کنارگذاشتن درخواست','نسخهٔ محلی کنار گذاشته شود؟ هیچ شیفتی در سرور تغییر نمی‌کند.','کنارگذاشتن',()=>{if(privateSyncing.has(S.me?.id))return msg('همگام‌سازی در حال انجام است',1);const current=privateQueue().find(r=>r.id===id);if(!current||!['conflict','error'].includes(current.state))return;localStorage.removeItem(row.key);home();});}
-window.addEventListener('online',()=>{if(S.offlineOnly){location.reload();return;}void syncPrivateShifts();});
-window.addEventListener('storage',event=>{if(S.me&&event.key?.startsWith(privateQueuePrefix(S.me.id))){if(!privateSyncing.has(S.me.id)&&!uiBusy())home();}});
-function resumePrivateQueue(){void syncPrivateShifts()}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')resumePrivateQueue()});
-setInterval(()=>{if(document.visibilityState==='visible'&&navigator.onLine&&!S.offlineOnly)void syncPrivateShifts()},30000);
+function retryPrivateShift(id){if(offlineFormDirty)return msg('ابتدا شیفت در حال ورود را ذخیره کنید.',1);if(privateSyncing.has(S.me?.id))return msg('همگام‌سازی در حال انجام است',1);const row=privateQueue().find(r=>r.id===id);if(!row)return;localStorage.setItem(row.key,JSON.stringify({...row,state:'waiting',reason:null,server:null}));home();void syncPrivateShifts();}
+function discardPrivateShift(id){
+ const uid=S.me?.id;
+ if(!uid||!privateQueue(uid).some(row=>row.id===id&&privateNeedsReview(row)))return;
+ askYes('حذف شیفت از صف','این شیفت از صف ثبت روی گوشی حذف شود؟ شیفت‌های قبلاً ثبت‌شده سر جایشان می‌مانند.','حذف از صف',()=>{
+  if(S.me?.id!==uid)return;
+  if(privateSyncing.has(uid))return msg('شیفت‌ها در حال ارسال‌اند.',1);
+  const row=privateQueue(uid).find(item=>item.id===id);
+  if(!row||!privateNeedsReview(row))return;
+  localStorage.removeItem(row.key);
+  updatePrivateQueueNotice(uid);
+  home();
+ });
+}
+window.addEventListener('offline',()=>{
+ clearTimeout(offlineEventTimer);
+ offlineEventTimer=setTimeout(()=>{
+  offlineEventTimer=undefined;
+  if(!navigator.onLine&&!enterOfflineIfSafe())connectionBanner('offline');
+ },1200);
+});
+window.addEventListener('online',()=>{
+ clearTimeout(offlineEventTimer);
+ offlineEventTimer=undefined;
+ resumeConnection();
+});
+window.addEventListener('storage',event=>{if(S.me&&event.key?.startsWith(privateQueuePrefix(S.me.id))){if(!privateSyncing.has(S.me.id)){updatePrivateQueueNotice(S.me.id);if(!uiBusy())home();}}});
+function resumePrivateQueue(){resumeConnection()}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){resumeConnection()}});
+setInterval(()=>{if(document.visibilityState==='visible'&&navigator.onLine){resumeConnection()}},30000);
 let SVBUSY=false;

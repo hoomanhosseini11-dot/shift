@@ -29,14 +29,6 @@
 .shc .batch-details .batch-type-field .planning-choice{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--mu)!important;font-weight:500}
 .shc .batch-details .batch-type-field .planning-choice[aria-pressed=true]{background:var(--cd2)!important;color:var(--tx)!important;border-radius:16px;font-weight:600}
 .shc .batch-details .batch-type-single .planning-choice{background:transparent!important;color:var(--tx)!important;text-align:right;justify-content:flex-start;pointer-events:none}
-.shc .batch-details .batch-name-card{display:grid;gap:0!important;padding:4px 14px;background:var(--cd);border-radius:18px}
-.shc .batch-details .batch-name-card[hidden]{display:none!important}
-.shc .batch-details .batch-name-card label{background:transparent!important;border-radius:0!important;margin:0!important;padding:12px 0!important;min-height:46px;display:flex!important;align-items:center;justify-content:space-between;gap:12px}
-.shc .batch-details .batch-name-card label:first-child{border-bottom:1px solid var(--bd)}
-.shc .batch-details .batch-name-card input:not([type=checkbox]){width:56%!important;min-width:0;text-align:left!important;font-size:14px}
-.shc .batch-details .batch-name-card input[type=checkbox]{flex:none}
-.shc .batch-details label.batch-rate-card{display:flex!important;justify-content:space-between;align-items:center;gap:10px;background:var(--cd)!important;border-radius:18px!important;padding:14px!important;margin:0!important;font-size:13px}
-.shc .batch-details .batch-rate-card input{width:42%;min-width:0;text-align:left!important;font-size:14px}
 .shc .batch-details .batch-rate-note{margin:-4px 4px 0;font-size:12px;line-height:1.6}
 .shc .planning-day-card li.planning-empty{display:grid!important;place-items:center;min-height:56px;padding:14px 16px!important;margin:0!important;text-align:center;line-height:1.7}
 #app .gc.payment-filter-card{padding:0 16px;overflow:hidden;border-radius:var(--ui-radius);margin-bottom:8px}

@@ -7,7 +7,7 @@ const _pfGo=pfGo;pfGo=function(k){if(k=='acc'||k=='bank'){const o=S.pfp;S.pfp=k;
 // ---------- round 3: date wheels everywhere + transaction sheet ----------
 const dTx=(y,m,d)=>`${fdg(d)} ${MN[m-1]} ${fdg(y)}`;
 function pickD(id){const s=document.querySelectorAll('#'+id+' select'),ys=[];for(let i=1403;i<=1412;i++)ys.push([i,fdg(i)]);
- wheel('تاریخ',[{it:ys,v:+s[0].value},{it:MN.map((n,i)=>[i+1,n]),v:+s[1].value},{it:[...Array(31)].map((_,i)=>[i+1,fdg(i+1)]),v:+s[2].value}],v=>{v.forEach((x,i)=>s[i].value=x);const b=document.querySelector('#'+id+' .dbtn');if(b)b.textContent=dTx(v[0],v[1],v[2]);s[0].dispatchEvent(new Event('change',{bubbles:true}))})}
+ dateWheel('تاریخ',ys,+s[0].value,+s[1].value,+s[2].value,v=>{v.forEach((x,i)=>s[i].value=x);const b=document.querySelector('#'+id+' .dbtn');if(b)b.textContent=dTx(v[0],v[1],v[2]);s[0].dispatchEvent(new Event('change',{bubbles:true}))});if(S.offlineOnly&&['r_f','r_t'].includes(id)&&$('#sh2'))$('#sh2').dataset.offlineLocalSheet='1';}
 function entForm(sh,account){
  const ended=endedSub(account);return `<div class="pv"><div class="fm" style="margin-top:8px">
  <label>جایگزین<select id="e_s" ${ended?'disabled':''}>${opt((ended?[account]:S.sub.filter(x=>!endedSub(x))).map(x=>[x.id,x.name]),account?.id||'')}</select></label>
@@ -31,13 +31,13 @@ function openEnt(id){
 
 // ---------- round 4: login + pharmacy pages ----------
 function arGo(v){$('#a_r').value=v;segSet($('#seg_ar'),v=='pharmacist'?0:1)}
-function irGo(v){$('#ir').value=v;segSet($('#seg_ir'),v=='owner'?0:1)}
+function irGo(v){if($('#ir').value!==v&&$('#invo'))$('#invo').replaceChildren();$('#ir').value=v;segSet($('#seg_ir'),v=='owner'?0:1)}
 function openNewPh(){S.npc=null;openSheet('داروخانهٔ جدید','<div class="gc"><div class="srow"><span class="k">نام</span><input id="np" placeholder="نام داروخانه"></div>'+npx()+'</div>'+colBlock('new',phDef(),'npPick')+hoursFields()+pharmacyNoteField('phase1_note')+'<button id="phase1_save" class="p wide" onclick="newPh()">ساخت داروخانه</button>');setTimeout(()=>$('#np')&&$('#np').focus(),380)}
-function openJoin(){const owner=S.me.role==='owner';S.npk='';openSheet('پیوستن با کد دعوت','<div class="gc"><div class="srow"><span class="k">کد</span><input id="ic" dir="ltr" placeholder="کد دعوت" autocapitalize="characters"></div>'+(owner?KROW('','npKind')+rateRow('join',0,true):'')+'</div>'+(owner?'<p class="mu">تعیین نرخ پایه و ساعات کاری بر عهده مؤسس است.</p>'+hoursFields({},'daily',true):'')+'<button class="p wide" onclick="joinPh()">پیوستن</button>');setTimeout(()=>$('#ic')&&$('#ic').focus(),380)}
+function openJoin(){const owner=S.me.role==='owner';S.npk='';openSheet('پیوستن با کد دعوت','<div class="gc"><div class="srow"><span class="k">کد</span><input id="ic" class="invite-input" dir="ltr" placeholder="کد دعوت" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters"></div>'+(owner?KROW('','npKind')+rateRow('join',0,true):'')+'</div>'+(owner?'<p class="mu">تعیین نرخ پایه و ساعات کاری بر عهده مؤسس است.</p>'+hoursFields({},'daily',true):'')+'<button class="p wide" onclick="joinPh()">پیوستن</button>');setTimeout(()=>$('#ic')&&$('#ic').focus(),380)}
 function openInv(){const isPh=S.me.role=='pharmacist';
  openSheet('ساخت کد دعوت',`<select id="ir" hidden>${isPh?'<option value="owner">owner</option>':''}<option value="pharmacist">pharmacist</option></select>
  <div class="gc"><div class="srow sg">${isPh?segHtml('seg_ir',[['owner','دعوت مؤسس'],['pharmacist','دعوت مسئول فنی']],'owner','irGo'):'<b>دعوت مسئول فنی</b>'}</div></div>
- <button class="p wide" onclick="mkInv()">ساخت کد دعوت</button><div id="invo" style="margin-top:12px"></div>`);
+ <button class="p wide" onclick="mkInv()">ساخت کد دعوت</button><div id="invo" class="invite-output"></div>`);
  if(isPh)irGo('owner');else $('#ir').value='pharmacist'}
 
 // ---------- round 5: option sheets, report page ----------
@@ -45,7 +45,7 @@ const phTxt=()=>{const x=S.ms.find(x=>x.pharmacy_id==S.cur)||S.ms[0];return x?es
 const orow=(o,s)=>`<div class="srow tap" data-v="${esc(o.value)}"><b class="v" style="direction:rtl;font-weight:${o.value==s.value?800:500}">${esc(o.textContent)}${s.id=='ph_s'?bdg((S.pc||{})[o.value]||0):''}</b>${o.value==s.value?'<span class="ck">✓</span>':''}</div>`;
 function pickOpt(id,title){const s=$('#'+id);let h='<div class="gc">';
  [...s.children].forEach(c=>{if(c.tagName=='OPTGROUP'){h+='</div><div class="gt">'+esc(c.label)+'</div><div class="gc">';[...c.children].forEach(o=>h+=orow(o,s))}else h+=orow(c,s)});
- openSheet(title,h+'</div>');
+ const sheet=openSheet(title,h+'</div>');if(S.offlineOnly&&['ph_s','r_p'].includes(id))sheet.dataset.offlineLocalSheet='1';
  document.querySelectorAll('#sh1 .srow[data-v]').forEach(r=>r.onclick=()=>{
   closeSheet(1);
   if(id==='ph_s')return selectActivePharmacy(r.dataset.v);
@@ -56,4 +56,5 @@ function openSub(){openSheet('افزودن جایگزین','<div class="gc"><div
 
 function chDet(k){const d=CHD[k];if(!d)return;const{ms,ser}=d,rows=ms.slice().reverse().map(m=>{const r=ser.map(s=>s.v[mkM(m[0],m[1])]||0);return{m,r,t:r.reduce((a,b)=>a+b,0)}}).filter(x=>x.t>0);
  openSheet('جزئیات ماه‌ها',rows.length?`<div class="gc" style="padding:0 16px">${rows.map(x=>`<div class="lr"><div class="lt"><b>${MN[x.m[1]-1]} ${fdg(x.m[0])}</b><span><b>${ru(x.t)}</b> ${RL()}</span></div>${ser.length>1?x.r.map((v,i)=>v?`<small class="mu">${esc(ser[i].n)}: ${ru(v)}</small>`:'').join(''):''}</div>`).join('')}</div>`:'<p class="mu">موردی در این بازه ثبت نشده است.</p>')}
+
 

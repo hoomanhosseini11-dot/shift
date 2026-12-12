@@ -1,8 +1,9 @@
 // ---------- ثبت گروهی شیفت‌ها از متن (نوت، تلگرام، پیام…) ----------
 const impCard=()=>`<div class="np">
  <p class="mu" style="margin-top:-4px">متن شیفت‌ها را از نوت (یا هر جای دیگر) بچسبانید. هر مدل نوشتنی را تشخیص می‌دهم؛ اگر نرخ، داروخانه یا اسمی مشخص نبود، قبل از ثبت از شما می‌پرسم.</p>
- <textarea id="i_t" rows="6" style="width:100%;font:inherit;color:var(--tx);background:var(--cd);border:1px solid var(--bd);border-radius:8px;padding:8px"></textarea>
- <div class="fb" style="margin-top:8px"><label class="mu">ضرب نرخ در <input id="i_k" value="1" size="7" dir="ltr"></label><button onclick="impParse()">تحلیل متن</button></div><div id="i_p"></div></div>`;
+ <div class="gc shift-import-text"><label for="i_t" class="mu">متن شیفت‌ها</label><textarea id="i_t" rows="6"></textarea></div>
+ <div class="gc"><label class="srow"><span class="k">ضرب نرخ در</span><input id="i_k" value="1" size="7" dir="ltr" inputmode="decimal"></label></div>
+ <button type="button" class="p wide" onclick="impParse()">تحلیل متن</button><div id="i_p"></div></div>`;
 let IMD=new Set();
 async function impDup(){IMD=new Set();const add=x=>{if(x.status!='voided'&&x.status!='rejected')IMD.add(x.pharmacy_id+'|'+x.shift_date+'|'+x.start_time)};
  try{const r=await fetchAll(()=>sb.from('shifts').select('pharmacy_id,shift_date,start_time,status').eq('pharmacist_id',S.me.id).order('id'));if(!r.error)r.data.forEach(add)}catch(e){}
@@ -111,7 +112,7 @@ async function impRun(sel,nw){
  if(IMBUSY||!sel.length)return;
  IMBUSY=true;
  const btn=document.querySelector('button[onclick="impSave()"]'),caption=btn?.textContent;
- if(btn){btn.disabled=true;btn.textContent='در حال ثبت… لطفاً صبر کنید'}
+ if(btn){btn.disabled=true;btn.classList.add('ps-loading');btn.setAttribute('aria-busy','true')}
  try{
   const drafts=sel.map(i=>{
    const o=IM[i],f=o.f,[gy,gm,gd]=j2g(...o.j);
@@ -145,6 +146,6 @@ async function impRun(sel,nw){
   const summary=`${ok} شیفت ثبت شد`+(skip?`، ${skip} مورد تکراری ردشد`:'')+(bad?`، ${bad} مورد خطا داد: ${last}`:'');
   msg(summary+(made.length?`. داروخانهٔ ${made.map(n=>'«'+n+'»').join('، ')} ساخته شد.`:''),bad&&!ok);
  }catch(e){fail(e)}
- finally{IMBUSY=false;if(btn){btn.disabled=false;btn.textContent=caption}}
+ finally{IMBUSY=false;if(btn){btn.disabled=false;btn.classList.remove('ps-loading');btn.removeAttribute('aria-busy');btn.textContent=caption}}
 }
 

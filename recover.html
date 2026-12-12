@@ -1,0 +1,17 @@
+<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>بازیابی فارماشیفت</title><main style="font-family:system-ui;max-width:480px;margin:4rem auto;padding:1rem"><h1>بازیابی فارماشیفت</h1><p id="status" role="status">در حال دریافت نسخه سالم؛ اطلاعات محلی حذف نمی‌شود.</p><button id="retry">تلاش مجدد</button></main><script>
+async function recover(){
+ const status=document.getElementById('status');
+ try{
+  if(!navigator.onLine)throw Error('offline');
+  const reg=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});
+  let activating=false;
+  const activate=()=>{if(reg.waiting&&!activating){activating=true;reg.waiting.postMessage({type:'PHARMASHIFT_ACTIVATE'});}};
+  navigator.serviceWorker.addEventListener('controllerchange',()=>location.replace('./?v=2.8.115'),{once:true});
+  const watch=w=>{if(w)w.addEventListener('statechange',()=>{activate();if(w.state==='redundant')status.textContent='دریافت کامل نشد؛ دوباره تلاش کنید.';});};
+  reg.addEventListener('updatefound',()=>watch(reg.installing));watch(reg.installing);activate();
+  await reg.update();activate();
+  if(!reg.installing&&!reg.waiting&&!activating&&reg.active)location.replace('./?v=2.8.115');
+ }catch(e){status.textContent='اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.';}
+}
+document.getElementById('retry').onclick=recover;recover();
+</script></html>

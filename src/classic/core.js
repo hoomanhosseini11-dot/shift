@@ -25,7 +25,8 @@ if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(SB_URL||'')||
  throw new Error('Production origin and configuration required');
 }
 const UDOM='users.shiftapp.app'; // ایمیل ساختگی برای حساب‌های «فقط نام کاربری»
-const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{autoRefreshToken:true,persistSession:true}});
+let offlineTransportBlocked=false;
+const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{autoRefreshToken:true,persistSession:true},global:{fetch:(...args)=>{if(!navigator.onLine||offlineTransportBlocked)return Promise.reject(new DOMException('Offline','AbortError'));return fetch(...args)}}});
 const expiredJWT=e=>/jwt expired|token has expired|token is expired/i.test(e?.message||'');
 let sessionRefresh=null;
 async function renewSession(expectedUid){
@@ -49,8 +50,20 @@ function j2g(jy,jm,jd){jy+=1595;let d=-355668+365*jy+Math.floor(jy/33)*8+Math.fl
 const tj=(timeZone)=>{const p=new Intl.DateTimeFormat('en-u-ca-persian',{timeZone,year:'numeric',month:'numeric',day:'numeric'}).formatToParts(new Date()),g=t=>+p.find(x=>x.type==t).value;return[g('year'),g('month'),g('day')]};
 const opt=(a,v)=>a.map(o=>`<option value="${o[0]}" ${String(o[0])==String(v)?'selected':''}>${esc(o[1])}</option>`).join('');
 let AEERR=null;
-function msg(t,err){if(AEERR&&!err){t='ثبت شد، ولی بستانکاری جایگزین ساخته نشد: '+AEERR;err=1;AEERR=null}$('#msg').innerHTML=`<div class="${err?'e':''}">${esc(t)}</div>`;clearTimeout(msg.t);msg.t=setTimeout(()=>$('#msg').innerHTML='',6000)}
+function syncToastViewport(){const host=$('#msg');if(host)host.style.setProperty('--toast-vv-top',Math.max(0,window.visualViewport?.offsetTop||0)+'px')}
+function clearToast(){clearTimeout(msg.t);const host=$('#msg');if(host)host.replaceChildren()}
+function msg(t,err){
+ if(AEERR&&!err){t='ثبت شد، ولی بستانکاری جایگزین ساخته نشد: '+AEERR;err=1;AEERR=null}
+ const host=$('#msg');if(!host)return;clearToast();syncToastViewport();
+ const card=document.createElement('div');card.className='ps-toast'+(err?' e':'');
+ const text=document.createElement('span');text.className='ps-toast-text';text.setAttribute('role',err?'alert':'status');text.setAttribute('aria-atomic','true');text.textContent=String(t??'');
+ const close=document.createElement('button');close.type='button';close.className='ps-toast-close';close.setAttribute('aria-label','بستن پیام');close.textContent='×';close.onclick=clearToast;
+ card.append(text,close);host.append(card);msg.t=setTimeout(clearToast,err?8000:5000);
+}
+window.visualViewport?.addEventListener('scroll',syncToastViewport,{passive:true});
+window.visualViewport?.addEventListener('resize',syncToastViewport,{passive:true});
 const fail=e=>msg(e?.message==='agreement_rate_required'?'ابتدا مؤسس باید نرخ توافقی همکاری را تعیین کند.':e?.message==='owner_setup_required'?'مؤسس باید نرخ پایه و ساعات کاری را تکمیل کند.':e?.message==='shared_pharmacy_overlap'?'این بازه با شیفت داروساز دیگری در همین داروخانه هم‌پوشانی دارد.':e?.message==='unsettled_or_open_work'||e?.message==='opening_balance_unsettled'?'برای پایان همکاری، ابتدا مانده بدهی و شیفت‌های تعیین‌تکلیف‌نشده را بررسی کنید.':expiredJWT(e)?'اعتبار نشست پایان یافته است. دوباره وارد شوید و وضعیت عملیات را بررسی کنید.':'عملیات انجام نشد. لطفاً دوباره تلاش کنید.',1);
 
 let S={me:null,ms:[],cur:null,shifts:[],pay:[],bal:{},sub:[],ent:[],cr:[],tab:'login',wel:1};
+
 

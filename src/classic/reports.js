@@ -46,8 +46,9 @@ function sheetHTML(o){const days={},cnt={},seen={};let H=0,T=0;
   const bankValue=bankKind?fa(value).replace(/[\s-]/g,'').toUpperCase():'';
   const card=bankKind==='card'&&/^\d{16}$/.test(bankValue);
   const copyable=card||(bankKind==='iban'&&/^IR\d{24}$/.test(bankValue));
-  const display=card?bankValue.match(/\d{4}/g).join('-'):value;
-  return `<div${kind==='w'?' class="w2"':''}><span>${label}</span><b${kind?' class="lt"':''}${card?' dir="ltr" data-pdf-card':''}${copyable?` data-report-bank="${bankKind}" data-report-value="${bankValue}"`:''}>${esc(display)}</b></div>`
+  const identifier=!!bankKind||label==='شماره موبایل';
+  const display=card?bankValue.match(/\d{4}/g).join('-'):identifier?fa(value):value;
+  return `<div${kind==='w'?' class="w2"':''}><span>${label}</span><b${kind||identifier?` class="${kind?'lt ':''}${identifier?'latin':''}"`:''}${identifier?' dir="ltr"':''}${card?' data-pdf-card':''}${copyable?` data-report-bank="${bankKind}" data-report-value="${bankValue}"`:''}>${esc(display)}</b></div>`
  }).join('');
  const owner=o.meta.find(([label])=>label==='مسئول فنی')?.[1]||'';
  return `<div class="sheet" data-report-owner="${esc(owner)}"><div class="sh-h"><div class="sh-br"><i>${LOGO}</i><div class="sh-k">${esc(o.title)}</div></div><div class="sh-n">${esc(o.pharmacy)}</div><div class="sh-m">${meta}</div></div>
@@ -65,7 +66,7 @@ function reportPaymentSheet(){
  const panel=openSheet('اطلاعات پرداخت',groups.map(({owner,fields})=>`
   ${owner?`<div class="report-pay-name">${esc(owner)}</div>`:''}<div class="gc">
   ${fields.map(([label,value])=>`<div class="srow"><div class="report-pay-field"><span class="mu">${label}</span>
-  <bdi dir="ltr">${value?(label==='شماره کارت'?bkG(value):value):'—'}</bdi></div>
+  <bdi dir="ltr" class="latin">${value?(label==='شماره کارت'?bkG(value):value):'—'}</bdi></div>
   ${value?`<button type="button" class="report-pay-copy" data-copy-value="${value}" aria-label="کپی ${label}">${icon}</button>`:''}</div>`).join('')}</div>`).join(''));
  panel.querySelector('.stoast').setAttribute('role','status');
  panel.querySelectorAll('[data-copy-value]').forEach(button=>{button.onclick=()=>cpv(null,button.dataset.copyValue)})

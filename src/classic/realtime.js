@@ -3,17 +3,18 @@ const RT={ch:null,pid:null,d:null,t:null,run:0,ms:false,data:false,render:false}
 const uiBusy=()=>{const a=document.activeElement;return !!document.querySelector('.shw')||!$('#pa').hidden||!!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))};
 async function softRefresh(){
  clearTimeout(RT.t);
- if(!S.me)return;
- if(uiBusy()||RT.run){RT.t=setTimeout(softRefresh,3000);return}
+ if(!S.me||S.offlineOnly||!navigator.onLine||document.hidden)return;
+ if(uiBusy()||RT.run||manualRefreshBusy||offlineRetryBusy){RT.t=setTimeout(softRefresh,3000);return}
  RT.run=1;
  try{
   const syncMemberships=RT.ms,syncData=RT.data||(!RT.ms&&!RT.render);
   RT.ms=false;RT.data=false;
-  if(syncMemberships&&await loadMs(true))RT.render=true;
-  if(syncData){await loadShifts();RT.render=true}
-  if(RT.sub){RT.sub=0;await Promise.all([loadSub(),loadCr()]);RT.render=true}
+  const membershipReloaded=syncMemberships&&await loadMs(true);
+  if(membershipReloaded)RT.render=true;
+  if(syncData&&!membershipReloaded){await loadShifts();RT.render=true}
+  if(RT.sub){RT.sub=0;await Promise.all([loadSubPair()]);RT.render=true}
   if(uiBusy()){RT.t=setTimeout(softRefresh,3000);return}
-  if(RT.render){RT.render=false;home();if(S.pg==='pln')await $('#recurring-plans')?.planningRefresh?.();}
+  if(RT.render){RT.render=false;const y=window.scrollY;home();window.scrollTo(0,y);if(S.pg==='pln')await $('#recurring-plans')?.planningRefresh?.();}
  }catch(e){console.error(e)}finally{RT.run=0}
 }
 function queueRefresh(){clearTimeout(RT.d);RT.d=setTimeout(softRefresh,700)}
@@ -36,6 +37,7 @@ function rtStart(force){
 }
 sb.auth.onAuthStateChange(ev=>{if(ev=='SIGNED_OUT')rtStop()});
 document.addEventListener('visibilitychange',()=>{
- if(!document.hidden&&S.me){rtStart(true);refreshMemberships()}
+ if(!document.hidden&&S.me&&!S.offlineOnly&&navigator.onLine){rtStart();RT.data=true;RT.sub=1;refreshMemberships()}
 });
-setInterval(()=>{if(!document.hidden)refreshMemberships()},25000);
+setInterval(()=>{if(!document.hidden&&navigator.onLine&&S.me&&!S.offlineOnly){RT.data=true;RT.sub=1;refreshMemberships()}},60000);
+window.addEventListener('online',()=>{if(S.me&&!S.offlineOnly){rtStart();RT.data=true;RT.sub=1;refreshMemberships()}});

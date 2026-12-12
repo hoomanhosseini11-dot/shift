@@ -76,7 +76,7 @@ async function verifyRecoveryCode(){
  }catch(_){msg('ارتباط با سرور برقرار نشد. دوباره تلاش کنید.',1)}finally{recoveryBusy=false;const button=$('#recovery_verify');if(button)button.disabled=false}
 }
 let REC=/type=recovery/.test(location.hash);
-function recView(){$('#app').innerHTML=`<div class="ob"><div class="logo">🔑</div><h1>رمز جدید</h1><p class="mu">یک رمز جدید برای حساب خود انتخاب کنید.</p>
+function recView(){$('#app').innerHTML=`<div class="ob"><div class="logo br">${LOGO}</div><h1>رمز جدید</h1><p class="mu">یک رمز جدید برای حساب خود انتخاب کنید.</p>
  <div class="gc"><div class="srow"><span class="k">رمز جدید</span><input id="n_p" type="password" dir="ltr" autocomplete="new-password"><button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
  <button class="p bigp" onclick="setPw()">ذخیره رمز</button></div>`}
 async function setPw(){const v=$('#n_p').value;if(v.length<8)return msg('رمز حداقل ۸ کاراکتر باشد',1);
@@ -87,7 +87,7 @@ function syncLoginButton(){
  const button=$('#au_b');
  if(!button||S.tab!=='login')return;
  button.disabled=loginPending;
- button.textContent=loginPending?'در حال ورود…':'ورود';
+ button.textContent='ورود';button.classList.toggle('ps-loading',loginPending);
  if(loginPending)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy')
 }
 function finishLogin(){loginPending=false;syncLoginButton()}
@@ -114,10 +114,19 @@ async function doLogin(){
  }catch(_){msg('ارتباط با سرور برقرار نشد. دوباره تلاش کنید.',1)}
  finally{if(!signedIn)finishLogin()}
 }
+function signupAcquisition(){
+ const params=new URLSearchParams(location.search),source=(params.get('utm_source')||'').trim().toLowerCase(),allowed=['instagram','telegram','google','direct','referral','other'];
+ let value=source?(allowed.includes(source)?source:'other'):'direct';
+ if(!source&&document.referrer){try{const h=new URL(document.referrer).hostname.toLowerCase();const on=d=>h===d||h.endsWith('.'+d);value=on('instagram.com')?'instagram':on('t.me')||on('telegram.me')?'telegram':on('google.com')?'google':h==='app.pharmashift.ir'?'direct':'referral'}catch(_){value='other'}}
+ const campaign=(params.get('utm_campaign')||'').trim().toLowerCase(),data={ps_acquisition_source:value};
+ if(/^ps-[a-z][a-z0-9_-]{0,20}$/.test(campaign))data.ps_acquisition_campaign=campaign;
+ return data;
+}
+
 async function doSignup(){const raw=fa($('#a_u').value).trim().toLowerCase(),name=$('#a_n').value.trim(),pw=$('#a_p').value,isE=raw.includes('@');
  if(!name)return msg('نام را وارد کنید',1);if(pw.length<8)return msg('رمز حداقل ۸ کاراکتر باشد',1);
  if(!validSignupEmail(raw))return msg('برای ساخت حساب فعلاً ایمیل معتبر لازم است؛ نام کاربری پس از تأیید تعیین می‌شود.',1);
- S.newAcc=1;const{data,error}=await sb.auth.signUp({email:raw,password:pw,options:{data:{full_name:name,role:$('#a_r').value,username:isE?'':raw}}});
+ S.newAcc=1;const{data,error}=await sb.auth.signUp({email:raw,password:pw,options:{data:{full_name:name,role:$('#a_r').value,username:isE?'':raw,...signupAcquisition()}}});
  if(error){S.newAcc=0;return msg(signupError(error),1)}if(!data.session){S.newAcc=0;return signupConfirmation(raw)}}
 
 // ---------- خوش‌آمد و ثبت‌نام مرحله‌ای ----------
@@ -144,7 +153,7 @@ async function suNext(){suSave();const i=SU.st;
  if(i<SUN-1){SU.st++;return suView()}
  const raw=fa(SU.u).trim().toLowerCase(),isE=raw.includes('@');
  if(!validSignupEmail(raw))return msg('برای ساخت حساب فعلاً ایمیل معتبر لازم است؛ نام کاربری پس از تأیید تعیین می‌شود.',1);if(SU.p.length<8)return msg('رمز حداقل ۸ کاراکتر باشد',1);
- finShow();S.newAcc=1;const{data,error}=await sb.auth.signUp({email:raw,password:SU.p,options:{data:{full_name:SU.name.trim(),role:SU.role,username:isE?'':raw,signup_details:{first:SU.first,last:SU.last,province:SU.prov,phone:SU.phone,role:SU.role}}}});
+ finShow();S.newAcc=1;const{data,error}=await sb.auth.signUp({email:raw,password:SU.p,options:{data:{full_name:SU.name.trim(),role:SU.role,username:isE?'':raw,signup_details:{first:SU.first,last:SU.last,province:SU.prov,phone:SU.phone,role:SU.role},...signupAcquisition()}}});
  if(error){S.newAcc=0;finHide();return msg(signupError(error),1)}
  if(!data.session){S.newAcc=0;finHide();return signupConfirmation(raw)}
  SU.p='';}
@@ -247,5 +256,5 @@ function welcomeView(){const m=S.me,fn=(m.full_name||'').trim().split(/\s+/)[0]|
  setTimeout(go,S.finT?Math.max(0,2200-(Date.now()-S.finT)):0);S.finT=0}
 function unView(){finHide();const ok=pOk(pfa(S.me.full_name||''));$('#app').innerHTML=`<div class="ob"><div class="logo br">${LOGO}</div><h1>نام کاربری بساز</h1><p class="mu">این نام به‌جای ایمیل شما نمایش داده می‌شود.</p><div class="gc">${ok?'':'<div class="srow"><span class="k">نام و نام خانوادگی (فارسی)</span><input id="un_n" value="'+esc(S.me.full_name||'')+'"></div>'}<div class="srow"><span class="k">نام کاربری</span><input id="un_u" dir="ltr" autocapitalize="none" autocomplete="off"></div></div><p class="mu hint">حروف کوچک انگلیسی، عدد و _ (حداقل ۳ حرف)</p><button class="p bigp" onclick="unGo()">ادامه</button><p style="text-align:center;margin-top:14px"><a href="#" onclick="logout();return false">خروج</a></p></div>`}
 async function unGo(){const u=fa($('#un_u').value).trim().toLowerCase(),e=$('#un_n'),n=e?pfa(e.value):null;if(!/^[a-z0-9_]{3,30}$/.test(u))return msg('نام کاربری معتبر نیست (حروف کوچک انگلیسی، عدد و _، حداقل ۳ حرف)',1);if(e&&!pOk(n))return msg(PNM,1);const f=await sb.rpc('username_free',{p_username:u});if(!f.error&&f.data===false)return msg('این نام کاربری قبلاً گرفته شده',1);const r=await sb.rpc('set_username',{p_username:u,p_name:n});if(r.error)return fail(r.error);const us=(await sb.auth.getUser()).data.user;if(us)boot(us)}
-const logout=async()=>{googleClear();if(S.me)try{localStorage.removeItem('ps_private_snapshot:'+S.me.id)}catch(_){}try{await pushOff()}catch(e){}return sb.auth.signOut()};
+const logout=async()=>{googleClear();if(S.me)clearOfflineHistory(S.me.id);try{await pushOff()}catch(e){}return sb.auth.signOut()};
 

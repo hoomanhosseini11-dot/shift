@@ -19,8 +19,13 @@ function registerPharmacyShift(params,planned,mode,value,usesRate){
  if(membershipPh(params.p_pharmacy)?.owner_id&&S.me.role==='pharmacist')return sb.rpc('register_dated_shift',{...params,p_planned:planned});
  return sb.rpc('phase1_save_legacy_shift',{...params,p_id:null,p_mode:mode,p_value:value,p_planned:planned});
 }
-const rateRow=(p,v,required=S.me?.role==='owner')=>`<div class="srow"><span class="k">نرخ ساعتی (${RL()}) ${required?'*':'(اختیاری)'}</span><input id="${p}_hr" ${required?'required':''} inputmode="numeric" dir="ltr" placeholder="${required?'الزامی':'اختیاری'}" value="${v?fmtN(dvr(v)):''}" oninput="this.value=this.value?fmtN(num(this.value)):''"></div>`;
-const rateVal=p=>{const e=$('#'+p+'_hr');return e&&num(e.value)?rateI(e.value,'hourly'):0};
+// Preserve an existing exact rate when the user has not edited the field.
+function setHourlyRateField(e,rate){e.value=rate?fmtN(dvr(rate)):'';e.dataset.originalRate=rate?String(rate):'';e.dataset.originalDisplay=e.value;hourlyRatePreview(e);}
+function hourlyRateField(e){if(!e||!e.value.trim())return null;return e.dataset.originalRate&&e.value===e.dataset.originalDisplay?Number(e.dataset.originalRate):rateI(e.value,'hourly');}
+function hourlyRatePreview(e){const hint=document.getElementById(e.id+'_preview');if(hint){const rate=hourlyRateField(e);hint.textContent=rate>0?'نرخ قابل ثبت: '+fmt(rate)+' '+RL()+' در ساعت':'';hint.hidden=!(rate>0);}}
+function hourlyRateInput(e){delete e.dataset.originalRate;delete e.dataset.originalDisplay;e.value=e.value?fmtN(num(e.value)):'';hourlyRatePreview(e);}
+const rateRow=(p,v,required=S.me?.role==='owner')=>`<div class="srow"><span class="k">نرخ ساعتی (${RL()}) ${required?'*':'(اختیاری)'}</span><input id="${p}_hr" ${required?'required':''} inputmode="numeric" dir="ltr" placeholder="${required?'الزامی':'اختیاری'}" value="${v?fmtN(dvr(v)):''}" data-original-rate="${v||''}" data-original-display="${v?fmtN(dvr(v)):''}" oninput="hourlyRateInput(this)"></div><p class="mu" id="${p}_hr_preview" aria-live="polite" style="margin:4px 12px;font-size:12px" ${v?'':'hidden'}>${v?'نرخ قابل ثبت: '+fmt(v)+' '+RL()+' در ساعت':''}</p>`;
+const rateVal=p=>hourlyRateField($('#'+p+'_hr'))||0;
 const rateFail=e=>/Could not find the function|PGRST202|hourly_rate/.test((e.message||'')+(e.code||''))?msg('ابتدا فایل SQL مربوط به نرخ ساعتی (pharmacy_rate.sql) را در Supabase اجرا کنید',1):fail(e);
 const rpcFail=e=>/Could not find the function|PGRST202/.test((e.message||'')+(e.code||''))?msg('ابتدا فایل SQL مربوط به این بخش (pharmacy_address_v2.sql) را در Supabase اجرا کنید',1):fail(e);
 function editPh(id){const x=S.ms.find(m=>m.pharmacy_id==id);if(!x)return;S.epk=x.pharmacies.kind||'daily';
@@ -52,19 +57,20 @@ async function editDatedRate(id){
  const names=new Map(profiles.data.map(p=>[p.id,p.full_name]));
  openSheet('نرخ توافقی همکاری',`<div class="gc"><label class="srow">مسئول فنی <select id="dated_rate_member">${members.map(m=>`<option value="${esc(m.id)}">${esc(names.get(m.user_id)||'مسئول فنی')}</option>`).join('')}</select></label>
  <label class="srow">تاریخ شروع <input id="dated_rate_day" type="date" min="${tehranMinute().slice(0,10)}" value="${tehranMinute().slice(0,10)}"></label>
- <label class="srow">نرخ ساعتی (${RL()}) <input id="dated_rate_value" inputmode="numeric" dir="ltr"></label>
+ <label class="srow">نرخ ساعتی (${RL()}) <input id="dated_rate_value" inputmode="numeric" dir="ltr" oninput="hourlyRateInput(this)"></label><p id="dated_rate_value_preview" class="mu" aria-live="polite" style="margin:4px 12px;font-size:12px" hidden></p>
  <div id="dated_rate_history"></div><p class="mu">تغییر فقط برای این همکاری و برنامه‌های آینده است. کارکردهای ثبت‌شده حفظ می‌شوند.</p>
  <button type="button" class="p wide" onclick="saveDatedRate('${id}',this)">ثبت نرخ</button></div>`);
- const update=()=>{const m=members.find(m=>m.id===$('#dated_rate_member').value);const rates=m?.membership_rate_periods||[],day=$('#dated_rate_day').value;const rate=workingRules?.rateEffectiveOn(rates,day,0)||0;$('#dated_rate_value').value=rate?fmtN(dvr(rate)):'';
+ const update=()=>{const m=members.find(m=>m.id===$('#dated_rate_member').value);const rates=m?.membership_rate_periods||[],day=$('#dated_rate_day').value;const rate=workingRules?.rateEffectiveOn(rates,day,0)||0;setHourlyRateField($('#dated_rate_value'),rate);
  $('#dated_rate_history').innerHTML=[...rates].sort((a,b)=>b.effective_on.localeCompare(a.effective_on)).map(r=>`<div class="srow">${esc(rateDateLabel(r.effective_on))} <b>${fmt(Number(r.hourly_rate))} ${RL()}</b></div>`).join('');};
  $('#dated_rate_member').onchange=update;$('#dated_rate_day').onchange=update;update();
 }
 async function saveDatedRate(id,button){
- const day=$('#dated_rate_day').value,rate=num($('#dated_rate_value').value)*K(),member=$('#dated_rate_member').value;
- if(!member||!day||!rate||rate>1000000000000)return msg('تاریخ و نرخ معتبر وارد کنید',1);
+ const day=$('#dated_rate_day').value,rate=hourlyRateField($('#dated_rate_value')),member=$('#dated_rate_member').value;
+ if(!member||!day||!Number.isSafeInteger(rate)||rate<1||rate>1000000000000)return msg('تاریخ و نرخ معتبر وارد کنید',1);
  button.disabled=true;
  try{const r=await sb.rpc('set_membership_dated_rate',{p_membership:member,p_day:day,p_rate:rate});if(r.error)return fail(r.error);closeSheet(1);await loadMs();home();msg('نرخ توافقی همکاری ثبت شد');}catch(e){fail(e)}finally{button.disabled=false}
 }
 function delPh(id){askYes('حذف داروخانه','این داروخانه برای همیشه حذف شود؟ این کار برگشت ندارد.','حذف',async()=>{
  const r=await sb.rpc('delete_pharmacy',{p_pharmacy:String(id)});if(r.error)return rpcFail(r.error);await loadMs();home();msg('داروخانه حذف شد')})}
+
 

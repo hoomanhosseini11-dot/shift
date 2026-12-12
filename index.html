@@ -251,8 +251,6 @@ button.ps-loading::after{content:"";position:absolute;inset:50% auto auto 50%;wi
 button.p.ps-loading::after{border-color:#fff;border-inline-end-color:transparent}
 @keyframes ps-loading-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){button.ps-loading::after{animation-duration:2s}}
-.planning-modal .recurring-inputs .planning-option-line{display:flex;flex-direction:row;justify-content:space-between;align-items:center;text-align:right;gap:10px}
-.planning-modal .recurring-inputs .planning-option-line input{flex:none}
 .planning-modal .recurring-inputs .planning-rate-line{display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:8px;min-height:52px}
 .planning-modal .recurring-inputs .planning-rate-line input{border:0!important;background:transparent!important;box-shadow:none!important;outline:0!important;padding:8px 0!important;text-align:left;min-width:0;flex:1;max-width:55%;border-radius:0}
 .planning-modal .recurring-inputs .planning-rate-line:focus-within{border-bottom-color:var(--pr)}
@@ -280,12 +278,14 @@ function hide(){clearTimeout(t);l.classList.add('out');setTimeout(function(){l.r
 window.__ldHide=hide;
 document.addEventListener('DOMContentLoaded',function(){var a=document.getElementById('app'),o=new MutationObserver(function(){if(a.childNodes.length){o.disconnect();hide()}});o.observe(a,{childList:true});if(a.childNodes.length){o.disconnect();hide()}})})();
 </script>
-<div class="w"><div id="msg"></div><div id="app"></div></div>
+<div id="connection-status" role="status" aria-live="polite" hidden></div>
+<div id="msg"></div>
+<div class="w"><div id="app"></div></div>
 <div id="pa" hidden></div>
 <script>
 (function(){
   var loader=document.getElementById('ld'),label=document.getElementById('ldt');
-  var version='2.8.111',registration,registering=false,updateReload=false;
+  var version='2.8.115',registration,registering=false,updateReload=false;
   function message(text){if(loader&&loader.isConnected){label.textContent=text;loader.classList.add('sl')}}
   function register(){
     if(!('serviceWorker' in navigator)||registering)return;
@@ -311,8 +311,7 @@ document.addEventListener('DOMContentLoaded',function(){var a=document.getElemen
       document.body.appendChild(node);
     });
   }
-  if(navigator.serviceWorker&&navigator.serviceWorker.controller)register();
-  else setTimeout(register,15000);
+  // Register only after essential scripts have completed or failed.
   script('supabase.min.js',function(){return !!window.supabase},0)
     .then(function(){return script('staging-config.js?v=2.8.87-prod-r2',function(){return !!window.pharmaShiftStaging},0)})
     .then(function(){return script('app.bundle.js?v='+version,null,0)})

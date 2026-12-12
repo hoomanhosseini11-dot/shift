@@ -8,30 +8,32 @@ sb.auth.onAuthStateChange((ev,ses)=>{
   REC=true;setTimeout(recView,0);return;
  }
  const uid=ses?.user?.id;
+ activeOfflineSessionUser=ses?.user||null;
  if(!uid){
+  offlineTransportBlocked=false;
   // A stale INITIAL_SESSION callback must not overwrite an in-flight sign-in.
   if(ev!=='SIGNED_OUT'&&loginPending)return;
-  authBootController?.abort();authEpoch++;authBootUid=null;finishLogin();clearProfileAvatar();
+  offlineBootUser=null;clearOfflineHistory(authBootUid||S.me?.id);authBootController?.abort();authEpoch++;authBootUid=null;finishLogin();clearProfileAvatar();
   S={me:null,ms:[],cur:null,shifts:[],pay:[],bal:{},sub:[],ent:[],cr:[],tab:'login',wel:1};
   if(window.__URLERR){bootErr(window.__URLERR);window.__URLERR=null}else authView();
   return;
  }
  if(authBootUid===uid)return;
+ if(S.offlineOnly&&S.me?.id!==uid){clearOfflineHistory(S.me?.id);offlineBootUser=null;S={me:null,ms:[],cur:null,shifts:[],pay:[],bal:{},sub:[],ent:[],cr:[],tab:'login',wel:1};$('#app').textContent='در حال بارگذاری حساب…';}
  authBootController?.abort();
  const epoch=++authEpoch, controller=new AbortController();
  authBootUid=uid;authBootController=controller;
  setTimeout(async()=>{
   try{
    if(epoch!==authEpoch)return;
-   const live=await sb.auth.getSession();
-   if(epoch!==authEpoch)return;
-   if(live.error||live.data?.session?.user?.id!==uid){
-    authBootUid=null;return bootErr('نشست ورود برقرار نشد. دوباره وارد شوید.');
-   }
-   await boot(live.data.session.user,undefined,controller.signal);
+   // The auth event already contains the session. The profile read still enforces server authorization.
+   if(ev==='INITIAL_SESSION'&&!navigator.onLine&&Number(ses.expires_at)*1000>Date.now()&&!ses.user.app_metadata?.ps_admin&&!sessionStorage.getItem(GOOGLE_INTENT)&&!window.__URLERR&&openOfflinePrivateMode(ses.user))return;
+   await boot(ses.user,undefined,controller.signal);
   }catch(error){
    if(epoch===authEpoch&&!controller.signal.aborted){authBootUid=null;bootErr(error?.message||'خطا در بارگذاری حساب');}
   }finally{if(epoch===authEpoch)finishLogin()}
  },0);
 });
 
+
+document.addEventListener('click',offlineGuardEvent,true);document.addEventListener('change',offlineGuardEvent,true);

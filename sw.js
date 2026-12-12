@@ -1,10 +1,11 @@
 // فارماشیفت — کش نسخه سالم و اعلان Web Push
-const VERSION='2.8.111';
+const VERSION='2.8.115';
 const SHELL='pharmashift-shell-'+VERSION;
 const shellFiles=['index.html','app.bundle.js','base.css','supabase.min.js','staging-config.js','manifest.webmanifest','icon-192.png','icon-512.png','badge-96.png','src/domain/working-hours.mjs','src/domain/google-account.mjs','src/domain/scheduling.mjs','src/features/planning-workflows.mjs','src/features/recurring-plans.mjs','src/features/planning-ui.mjs','src/features/profile-avatar.mjs','src/ui-refinement-249.css','src/ui-refinement-250.css','src/ui-refinement-251.css','src/ui-refinement-252.css'];
 const scope=new URL(self.registration.scope);
 const assetURL=p=>new URL(p,scope).href;
 function downloadURL(p){
+ if(p==='index.html')return scope.href;
  if(p==='app.bundle.js')return assetURL(p)+'?v='+VERSION;
  if(p==='staging-config.js')return assetURL(p)+'?v=2.8.87-prod-r2';
  return assetURL(p);
@@ -59,13 +60,18 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
  for(const key of previous.slice(0,-1))await caches.delete(key);
  await self.clients.claim();
 })()));
+async function navigationResponse(response){
+ const headers=new Headers(response.headers);headers.delete('content-encoding');headers.delete('content-length');
+ return new Response(await response.arrayBuffer(),{status:response.status,statusText:response.statusText,headers});
+}
 async function shellResponse(path){
  const cache=await caches.open(SHELL);
  const response=await cache.match(assetURL(path));
- if(await validShellAsset(path,response))return response;
+ if(await validShellAsset(path,response))return path==='index.html'?navigationResponse(response):response;
  try{
   await cacheAsset(cache,path);
-  return (await cache.match(assetURL(path)));
+  const fresh=await cache.match(assetURL(path));
+  return path==='index.html'?navigationResponse(fresh):fresh;
  }catch(error){
   if(path==='index.html')return new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>فارماشیفت</title><main style="font-family:sans-serif;text-align:center;padding:48px"><h2>اتصال برقرار نشد</h2><p>فایل‌های برنامه هنوز کامل دریافت نشده‌اند.</p><button onclick="location.reload()">تلاش دوباره</button></main></html>',{headers:{'Content-Type':'text/html; charset=utf-8'},status:503});
   throw error;
@@ -93,11 +99,11 @@ self.addEventListener('fetch',event=>{
 self.addEventListener('push',e=>{
   let d={};
   try{d=e.data?e.data.json():{}}catch(_){d={body:e.data?e.data.text():''}}
-  const title='فارماشیفت';
+  const title='اعلان جدید';
   e.waitUntil(self.registration.showNotification(title,{
-    body:'اعلان جدید دارید. برای مشاهده، برنامه را باز کنید.',
-    icon:'icon-192.png',
-    badge:'badge-96.png',
+    body:'برای مشاهده جزئیات، فارماشیفت را باز کنید.',
+    icon:new URL('icon-192.png',self.registration.scope).href,
+    badge:new URL('badge-96.png',self.registration.scope).href,
     dir:'rtl',lang:'fa',
     tag:d.id?('ps-'+d.id):undefined,
     data:{id:d.id||'1',kind:d.kind||''}
@@ -117,3 +123,4 @@ self.addEventListener('notificationclick',e=>{
     if(self.clients.openWindow)await self.clients.openWindow(url.href);
   })());
 });
+

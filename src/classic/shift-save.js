@@ -13,8 +13,9 @@ async function saveShift(button){
  const editId=$('#f_edit_id')?.value||null,editing=editId?S.shifts.find(s=>s.id===editId):null;
  if(editId&&!canResubmitShift(editing))return msg('این شیفت قابل اصلاح نیست',1);
  const {jalali:date,gregorian:gdate}=shiftFormDate(),pharmacy=S.cur;
- const mode=$('#f_m').value,locked=phLock(pharmacy,gdate),lockedRate=locked?editShiftRate(editing,pharmacy,gdate):0,value=locked?lockedRate:rateI($('#f_r').value,mode);
+ const mode=$('#f_m').value,locked=phLock(pharmacy,gdate),lockedRate=locked?editShiftRate(editing,pharmacy,gdate):0,value=locked?lockedRate:shiftManualRate($('#f_r').value,mode,editing);
  const start=$('#f_s').value,end=$('#f_e').value,substitute=$('#f_o').value,note=$('#f_n').value;
+ if((S.offlineOnly||!navigator.onLine)&&(editId||!offlinePrivateAuthoring()||substitute.trim()))return msg('در حالت آفلاین فقط ثبت شیفت شخصی بدون جایگزین امکان‌پذیر است.',1);
  if(S.sub.some(x=>endedSub(x)&&subKey(x.name)===subKey(substitute)))return msg('همکاری با این جایگزین پایان یافته است',1);
  if(!value)return msg(locked?'نرخ توافقی برای این تاریخ تعیین نشده است':'مبلغ را وارد کنید',1);
  if(!start||!end)return msg('ساعت‌ها را وارد کنید',1);

@@ -12,6 +12,10 @@ function shiftFormOld(){const[y,mo,d]=tj(),ys=[];for(let i=1403;i<=1412;i++)ys.p
 const hrs=(s,e)=>{if(!s||!e)return 0;const[a,b]=s.split(':').map(Number),[c,d]=e.split(':').map(Number);let x=a*60+b,y=c*60+d;if(y<=x)y+=1440;return Math.round((y-x)/60*100)/100};
 // قانون مبلغ: نرخ ساعتی کمتر از ۱۰۰۰ و مبلغ کل کمتر از ۱۰۰٬۰۰۰ یعنی «هزار تومان» (۴۵۰ ساعتی = ۴۵۰ هزار تومان؛ ۴۶۰۰ کل = ۴٬۶۰۰٬۰۰۰ تومان)؛ عدد بزرگ‌تر دست‌نخورده می‌ماند
 function rateI(raw,mode){const n=num(raw),lim=mode=='hourly'?1000:100000;return n>0&&n<lim?n*10000:n*K()}
+function shiftManualRate(raw,mode,editing){
+ if(editing&&mode===editing.rate_mode){const original=Number(mode==="total"?editing.amount:editing.rate);if(num(raw)===num(dvr(original)))return original;}
+ return rateI(raw,mode);
+}
 function shiftFormDate(){
  const [y,m,d]=[...document.querySelectorAll('#f_d select')].map(e=>Number(e.value));
  const [gy,gm,gd]=j2g(y,m,d);
@@ -26,7 +30,7 @@ function prev(){
  $('#f_hourly_rate').textContent=rate?fmt(rate)+' '+RL():(locked?'منتظر تعیین نرخ توافقی توسط مؤسس':'');
  if(locked&&!rate){$('#pv').textContent='برای این تاریخ نرخ توافقی ثبت نشده است.';return;}
  $('#f_hours_warning').hidden=!shiftOutsideHours(S.cur,date,start,end);
- const h=hrs(start,end),mode=rate?'hourly':$('#f_m').value,r=rate||rateI($('#f_r').value,mode),t=mode==='total';
+ const h=hrs(start,end),mode=rate?'hourly':$('#f_m').value,r=rate||shiftManualRate($('#f_r').value,mode,editing),t=mode==='total';
  $('#pv').innerHTML=`مدت: <b>${fh(h)}</b> — ${t?'':`نرخ ساعتی: <b>${fmt(r)} ${RL()}</b> — `}مبلغ شیفت: <b>${fmt(t?r:h*r)} ${RL()}</b>`;
 }
 const TEHRAN='Asia/Tehran';
@@ -62,4 +66,5 @@ function confirmShiftWarning(message,title='هم‌پوشانی شیفت‌ها'
   };
  });
 }
+
 

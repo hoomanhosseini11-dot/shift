@@ -38,7 +38,7 @@ function hoursSaveDay(button,day,closed){const panel=button.closest('#phase1_hou
 function getPhase1Hours(kind){if(kind==='24h')return {};const panel=$('#phase1_hours');if(!panel)return undefined;if(panel.querySelector('[data-hours-edit]')||panel.querySelector('[data-bulk-start]').value||panel.querySelector('[data-bulk-end]').value)return undefined;const week=hoursState(panel);return Object.values(week).some(r=>r.length)?week:null;}
 function togglePhase1Hours(kind){const panel=$('#phase1_hours');if(panel)panel.hidden=kind==='24h';}
 async function phase1SavePh(prefix,id=null){
- const n=$(prefix==='np'?'#np':'#ep_n').value.trim(),kind=prefix==='np'?S.npk:S.epk,raw=$('#'+prefix+'_hr').value.trim(),rate=raw?num(raw)*K():null,v=locVals(prefix),required=id?!!membershipPh(id)?.owner_id:S.me.role==='owner';
+ const n=$(prefix==='np'?'#np':'#ep_n').value.trim(),kind=prefix==='np'?S.npk:S.epk,raw=$('#'+prefix+'_hr').value.trim(),rate=raw?hourlyRateField($('#'+prefix+'_hr')):null,v=locVals(prefix),required=id?!!membershipPh(id)?.owner_id:S.me.role==='owner';
  if(!n||!kind||!v)return msg('نام و نوع داروخانه را وارد کنید',1);
  if((required&&rate===null)||(rate!==null&&(!Number.isSafeInteger(rate)||rate<1||rate>1000000000000)))return msg('نرخ پایه معتبر را وارد کنید',1);
  const hours=getPhase1Hours(kind);if(hours===undefined||(required&&hours===null))return msg('ساعات فعالیت را تکمیل و تغییرات را اعمال کنید',1);
@@ -54,9 +54,23 @@ function openPrivateNote(id){
  openSheet('یادداشت شخصی',pharmacyNoteField('private_note',S.privateNotes?.[id]||'')+`<button class="p wide" onclick="savePrivateNote('${id}',this)">ذخیره</button>`);
 }
 async function savePrivateNote(id,button){button.disabled=true;try{let r=await sb.rpc('set_my_pharmacy_note',{p_pharmacy:id,p_note:$('#private_note').value});if(r.error)return fail(r.error);S.privateNotes=S.privateNotes||{};S.privateNotes[id]=$('#private_note').value;closeSheet(1);msg('یادداشت ذخیره شد');}finally{button.disabled=false}}
-async function joinPh(){const c=$('#ic').value.trim();if(!c)return msg('کد را وارد کنید',1);
- let r;if(S.me.role==='owner'){const rate=num($('#join_hr').value)*K(),kind=S.npk,hours=getPhase1Hours(kind);if(!kind||!Number.isSafeInteger(rate)||rate<1||rate>1000000000000||!hours)return msg('نوع، نرخ پایه و ساعات کاری را تکمیل کنید',1);r=await sb.rpc('accept_owner_invite',{p_code:c,p_rate:rate,p_kind:kind,p_weekly:hours});}else r=await sb.rpc('accept_invite',{p_code:c});if(r.error)return fail(r.error);S.cur=r.data;closeSheet(1);await loadMs();home();window.scrollTo(0,0);msg(S.me.role==='owner'?'به داروخانه پیوستید؛ نرخ توافقی همکاری را تنظیم کنید':'به داروخانه پیوستید')}
-function mkInv(){const role=$('#ir').value;if(role==='owner')return askYes('دعوت مؤسس','با پذیرش دعوت، دفتر مشترک جداگانه ساخته می‌شود؛ سوابق دفتر شخصی بدون انتخاب و توافق منتقل نمی‌شوند.','ساخت دعوت',()=>mkInv2(role));mkInv2(role)}
-async function mkInv2(role){const r=await sb.rpc('create_invite',{p_pharmacy:S.cur,p_role:role});if(r.error)return fail(r.error);
- $('#invo').innerHTML=`<span class="code">${esc(r.data)}</span> <button onclick="cpCode(this,'${esc(r.data)}')">کپی</button> <span class="mu">۷ روز اعتبار، یک‌بار مصرف</span>`}
-
+function normalizeInviteCode(value){return String(value??'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[\s\-–—\u200e\u200f]/g,'').toUpperCase()}
+function validInviteCode(value){return /^(?:[2-9A-HJ-NP-Z]{16}|[0-9A-F]{32})$/.test(value)}
+function inviteGroups(value){return value.match(/.{1,4}/g)||[]}
+async function joinPh(){const c=normalizeInviteCode($('#ic').value);if(!c)return msg('کد را وارد کنید',1);if(!validInviteCode(c))return msg('کد دعوت معتبر را وارد کنید.',1);
+ let r;if(S.me.role==='owner'){const rate=hourlyRateField($('#join_hr')),kind=S.npk,hours=getPhase1Hours(kind);if(!kind||!Number.isSafeInteger(rate)||rate<1||rate>1000000000000||!hours)return msg('نوع، نرخ پایه و ساعات کاری را تکمیل کنید',1);r=await sb.rpc('accept_owner_invite',{p_code:c,p_rate:rate,p_kind:kind,p_weekly:hours});}else r=await sb.rpc('accept_invite',{p_code:c});if(r.error)return r.error.message==='invalid_invite'?msg('کد دعوت معتبر نیست، منقضی شده یا قبلاً استفاده شده است.',1):fail(r.error);S.cur=r.data;closeSheet(1);await loadMs();home();window.scrollTo(0,0);msg(S.me.role==='owner'?'به داروخانه پیوستید؛ نرخ توافقی همکاری را تنظیم کنید':'به داروخانه پیوستید')}
+function mkInv(){const role=$('#ir').value;if(role==='owner')return askYes('دعوت مؤسس','با پذیرش دعوت، دفتر مشترک جداگانه ساخته می‌شود؛ سوابق دفتر شخصی بدون انتخاب و توافق منتقل نمی‌شوند.','ساخت دعوت',()=>mkInv2(role));return mkInv2(role)}
+async function mkInv2(role){
+ const panel=$('#invo'),uid=S.me?.id,pharmacy=S.cur;
+ if(!panel||panel.dataset.busy||!uid||!pharmacy)return;
+ panel.dataset.busy='1';
+ try{
+  const r=await sb.rpc('create_invite',{p_pharmacy:pharmacy,p_role:role});
+  if(!panel.isConnected||S.me?.id!==uid||S.cur!==pharmacy||$('#ir')?.value!==role)return;
+  if(r.error)return fail(r.error);
+  const code=normalizeInviteCode(r.data);
+  if(!validInviteCode(code))return msg('کد دعوت قابل نمایش نیست. دوباره تلاش کنید.',1);
+  panel.innerHTML='<div class="invite-result"><div class="invite-result-title">کد دعوت آماده است</div><div class="invite-code latin" dir="ltr" aria-label="'+esc(code)+'">'+inviteGroups(code).map(group=>'<span>'+esc(group)+'</span>').join('')+'</div><button type="button" class="p wide invite-copy">کپی کد دعوت</button><div class="invite-meta mu"><span>۷ روز اعتبار</span><span aria-hidden="true">·</span><span>یک‌بار مصرف</span></div></div>';
+  panel.querySelector('.invite-copy').onclick=function(){cpCode(this,code)};
+ }finally{delete panel.dataset.busy}
+}

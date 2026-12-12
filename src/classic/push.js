@@ -180,8 +180,9 @@ async function openPushDetails(){
   row('آخرین تلاش',attempt?pushStepMessage(attempt.stage)+(attempt.ms==null?' — در حال اجرا':''):'در این نشست انجام نشده')+report+'</div>'+
   ((S.pushAttempts||[]).length?'<p class="mu">گزارش حداکثر سه تلاش اخیر در همین نشست نگه داشته می‌شود. هنگام ارسال بگویید تست با وای‌فای بوده یا اینترنت سیم‌کارت.</p><button class="p" onclick="copyPushDiagnostics()">کپی گزارش اعلان</button>':'');
 }
-function pushCard(){const st=S.pushSt||'off';
- return `<div class="mg" style="margin-bottom:14px">${pushRow()}${pushDetailsRow()}</div>${st=='install'?`<p class="mu" style="margin:-4px 6px 14px;font-size:12.5px;line-height:1.9">در Safari دکمهٔ اشتراک‌گذاری (Share) ← «Add to Home Screen» را بزنید، بعد برنامه را از آیکون صفحهٔ اصلی باز کنید و دوباره همین‌جا اعلان را روشن کنید.</p>`:''}`}
+function pushCard(){const st=S.pushSt||'off',label=({on:'فعال',off:'غیرفعال',denied:'مجوز ندارد',install:'نیازمند نصب',unsupported:'پشتیبانی نمی‌شود',unknown:'نیازمند بررسی'})[st]||'نیازمند بررسی';
+ return `<details class="notification-device" ${S.ntSettingsOpen?'open':''} ontoggle="S.ntSettingsOpen=this.open"><summary><span class="notification-device-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${IC.bell}</svg></span><span class="notification-device-label"><b>اعلان روی گوشی</b><small>${st==='on'?'دریافت اعلان دستگاه فعال است':'تنظیمات و وضعیت دریافت اعلان'}</small></span><span class="notification-device-status ${st==='on'?'enabled':''}">${label}</span><span class="notification-chevron" aria-hidden="true">‹</span></summary><div class="notification-device-body"><div class="mg">${pushRow()}${pushDetailsRow()}</div>${st=='install'?'<p class="mu">در Safari برنامه را به صفحهٔ اصلی اضافه کنید و سپس اعلان را روشن کنید.</p>':''}</div></details>`}
+
 {const _ntCard=ntCard;ntCard=function(){return pushCard()+_ntCard()}}
 {const _openNt=openNt;openNt=function(){pushRefresh();return _openNt()}}
 {const _boot=boot;boot=async function(u,setupSignal,sessionSignal){await _boot(u,setupSignal,sessionSignal);if(setupSignal?.aborted||sessionSignal?.aborted||S.notificationReady!==u.id)return;pushSync();pushRefresh();await openPendingNotification()}}
@@ -261,7 +262,38 @@ async function ntGo(k,ph,ref){if(k==='admin_announcement')return;const own=S.me.
    openSheet('جزئیات شیفت',shiftWorkCard(shift,shift.pharmacist_name,stL(shift),notes));
   }
  }else goPg(own?'pay':'fin','rec')}
-const NK={co_ended:['users','wn'],shift_new:['clock','wn'],shift_ok:['check',''],shift_rej:['bell','x'],shift_void:['bell','x'],shift_void_request:['bell','wn'],shift_void_rejected:['bell','x'],pay_new:['wallet','wn'],pay_ok:['check',''],pay_rej:['bell','x'],pay_void:['bell','x'],cr_link:['users','wn'],cr_new:['wallet','wn'],cr_void:['bell','x'],sb_link:['users',''],sb_ok:['check',''],sb_rej:['bell','x']};
-function ntCard(){const L=S.nt||[],nw=S.ntNew||new Set();
- return L.length?`<div class="gc" style="padding:0 16px">${L.map(n=>{const k=NK[n.kind]||['bell',''];return `<div class="nr" onclick="selectNotification('${esc(n.id)}')"><div class="ic ${k[1]}"><svg viewBox="0 0 24 24">${IC[k[0]]}</svg></div><div class="tx"><b>${esc(n.title)}</b><small>${esc(n.body||'')}${n.amt!=null?` · ${fmt(n.amt)} ${RL()}`:''}</small></div><span class="tm">${nw.has(n.id)?'<span class="dot"></span>':''}${dyT(n.created_at)} ${hmT(n.created_at)}</span></div>`}).join('')}</div>`:'<div class="card mu">هنوز اعلانی ندارید. درخواست‌ها و نتیجهٔ بررسی شیفت‌ها و پرداخت‌ها اینجا نمایش داده می‌شوند.</div>'}
+const NK={co_ended:['users','x'],shift_new:['clock','wn'],shift_ok:['check','ok'],shift_rej:['bell','x'],shift_void:['bell','x'],shift_void_request:['bell','wn'],shift_void_rejected:['bell','x'],pay_new:['wallet','wn'],pay_ok:['check','ok'],pay_rej:['bell','x'],pay_void:['bell','x'],cr_link:['users','wn'],cr_new:['wallet','wn'],cr_void:['bell','x'],sb_link:['users',''],sb_ok:['check','ok'],sb_rej:['bell','x'],pharmacy_rate_changed:['wallet','wn'],legacy_work_due:['clock','wn'],plan_work_due:['clock','wn'],plan_time_change:['clock','wn']};
+function notificationCategory(kind){
+ if(/^shift/.test(kind)||kind==='legacy_work_due')return ['شیفت و کارکرد','clock'];
+ if(/^plan_/.test(kind))return ['برنامه کاری','clock'];
+ if(/^pay_/.test(kind))return ['امور مالی','wallet'];
+ if(/^co_/.test(kind)||kind==='pharmacy_rate_changed')return ['همکاری‌ها','users'];
+ if(/^(cr|sb)_/.test(kind))return ['جایگزین‌ها','swap'];
+ if(kind==='admin_announcement')return ['فارماشیفت','bell'];
+ return ['اعلان','bell'];
+}
+const notificationDayFormatter=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'});
+const notificationTimeFormatter=new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const notificationDateFormatter=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{timeZone:'Asia/Tehran',month:'long',day:'numeric'});
+function notificationDay(value){
+ const d=new Date(value);if(value==null||!Number.isFinite(d.getTime()))return null;
+ return notificationDayFormatter.format(d);
+}
+function notificationTime(value){
+ const d=new Date(value);if(!Number.isFinite(d.getTime()))return '—';
+ return notificationTimeFormatter.format(d);
+}
+function notificationCardRow(n,nw){
+ const [category,icon]=notificationCategory(n.kind||''),[glyph,tone]=NK[n.kind]||[icon,''];
+ const fresh=!n.read_at||nw.has(n.id),time=notificationTime(n.created_at);
+ const validDate=notificationDay(n.created_at),date=validDate?notificationDateFormatter.format(new Date(n.created_at)):'';
+ return `<button type="button" class="notification-item ${fresh?'notification-new':''}" data-nt-id="${esc(n.id)}" onclick="selectNotification(this.dataset.ntId)"><span class="notification-item-icon ${tone}" aria-hidden="true"><svg viewBox="0 0 24 24">${IC[glyph]||IC.bell}</svg></span><span class="notification-item-text"><span class="notification-item-meta"><span>${category}</span>${fresh?'<span class="notification-new-label">جدید</span>':''}</span><b>${esc(n.title||'اعلان')}</b>${n.body?'<span class="notification-body">'+esc(n.body)+'</span>':''}${n.amt!=null?'<span class="notification-amount">'+esc(fmt(n.amt))+' '+esc(RL())+'</span>':''}<small class="notification-time">${validDate?date+' · ':''}${time}</small></span><span class="notification-chevron" aria-hidden="true">‹</span></button>`;
+}
+function ntCard(){
+ const L=[...(S.nt||[])].sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0)),nw=S.ntNew||new Set();
+ if(!L.length)return '<div class="card notification-empty"><span class="notification-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24">'+IC.bell+'</svg></span><b>هنوز اعلانی دریافت نکرده‌اید.</b><p class="mu">درخواست‌ها و نتیجهٔ بررسی شیفت‌ها و پرداخت‌ها اینجا نمایش داده می‌شوند.</p></div>';
+ const today=notificationDay(Date.now()),groups=[['امروز',L.filter(n=>notificationDay(n.created_at)===today)],['اعلان‌های قبلی',L.filter(n=>notificationDay(n.created_at)!==today)]];
+ return '<div class="notification-center">'+groups.filter(([,rows])=>rows.length).map(([label,rows])=>'<section class="notification-group"><h3>'+label+'</h3><div class="notification-list">'+rows.map(n=>notificationCardRow(n,nw)).join('')+'</div></section>').join('')+'</div>';
+}
+
 document.addEventListener('click',e=>{const r=e.target.closest&&e.target.closest('.srow');if(!r||e.target.closest('input,textarea,select,button,a,.dbtn'))return;const i=r.querySelector('input:not([type=hidden]):not([type=checkbox]):not([disabled]),textarea');if(i)i.focus()});

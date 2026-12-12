@@ -32,20 +32,42 @@ function payForm(own){
  <button id="receipt-submit" class="p wide" disabled onclick="savePay()">ثبت دریافتی و ارسال برای تأیید مؤسس</button></div>`;
 
  const ps=[...new Map(S.shifts.filter(s=>s.status=='confirmed').map(s=>[s.pharmacist_id,s.pharmacist_name])).entries()];
- return `<div class="pv">${own?'<b>ثبت پرداخت جدید</b>':''}<div class="fm" style="margin-top:8px">
- ${own?`<label>مسئول فنی<select id="p_p" onchange="split()">${opt(ps,ps[0]?.[0])}</select></label>`:''}
- <label>تاریخ پرداخت${dsel('p_d')}</label>
- <label>مبلغ کل (${RL()})<input id="p_t" inputmode="numeric" oninput="this.value=nm(this.value);split()"></label>
- <label>توضیحات<input id="p_n"></label></div>
- <p class="mu" style="margin:8px 0 4px">مبلغ از قدیمی‌ترین شیفت تأییدشده تقسیم می‌شود. می‌توانید مبلغ هر شیفت را تغییر دهید. پرداخت‌های تأییدشده و در انتظار تأیید از مبلغ قابل ثبت هر شیفت کم شده‌اند.</p>
- <div class="tw" id="p_rows"></div><div id="p_s" style="margin:8px 0"></div>
- <button class="p" onclick="savePay()">${own?'ثبت پرداخت و ارسال برای تأیید مسئول فنی':'ثبت دریافتی و ارسال برای تأیید مؤسس'}</button></div>`}
+ return `<div id="owner-payment-form" class="owner-pay-form np">
+ <section class="owner-pay-section" aria-labelledby="owner-pay-info-title">
+  <h3 id="owner-pay-info-title">اطلاعات پرداخت</h3>
+  <div class="gc owner-pay-fields">
+   <label class="srow owner-pay-field"><span class="k">مسئول فنی</span><select id="p_p" aria-label="مسئول فنی" onchange="split()">${opt(ps,ps[0]?.[0])}</select></label>
+   <div class="srow owner-pay-field"><span class="k">تاریخ پرداخت</span>${dsel('p_d')}</div>
+   <label class="srow owner-pay-field owner-pay-note"><span class="k">توضیحات</span><input id="p_n" placeholder="اختیاری" aria-label="توضیحات"></label>
+  </div>
+ </section>
+ <section class="owner-pay-section owner-pay-amount" aria-labelledby="owner-pay-amount-title">
+  <label id="owner-pay-amount-title" for="p_t">مبلغ کل پرداخت</label>
+  <div class="owner-pay-amount-input"><input id="p_t" inputmode="numeric" dir="ltr" placeholder="۰" aria-label="مبلغ کل پرداخت" oninput="this.value=nm(this.value);split()"><span>${RL()}</span></div>
+  <div class="owner-pay-available"><span>مانده قابل ثبت برای شیفت‌ها</span><b id="p_available">—</b></div>
+ </section>
+ <section class="owner-pay-section owner-pay-alloc" aria-labelledby="owner-pay-alloc-title">
+  <div class="owner-pay-section-head"><h3 id="owner-pay-alloc-title">تخصیص به شیفت‌ها</h3><span id="p_alloc_meta" class="mu"></span></div>
+  <p class="mu owner-pay-hint">مبلغ از قدیمی‌ترین شیفت تأییدشده تقسیم می‌شود. مبلغ هر شیفت قابل تغییر است؛ پرداخت‌های تأییدشده و در انتظار تأیید از مانده کم شده‌اند.</p>
+  <div id="p_rows"></div>
+ </section>
+ <div class="owner-pay-review"><div id="p_s" class="owner-pay-summary"></div>
+ <button id="owner-payment-submit" type="button" class="p wide" onclick="savePay()">ثبت پرداخت و ارسال برای تأیید</button>
+ <p class="mu owner-pay-caption">پرداخت پس از تأیید مسئول فنی در حساب تسویه منظور می‌شود.</p></div>
+ </div>`}
+
 function cand(){const el=$('#p_p'),pid=el?el.value:S.me.id;
  return S.shifts.filter(s=>s.status=='confirmed'&&s.pharmacist_id==pid&&rem(s)>0)
  .sort((a,b)=>a.shift_gdate<b.shift_gdate?-1:a.shift_gdate>b.shift_gdate?1:(a.start_time<b.start_time?-1:1))}
-function split(){if(!$('#p_rows'))return;let left=num($('#p_t').value);const c=cand();
+function split(){if(!$('#p_rows'))return;let left=num($('#p_t').value);const c=cand(),ownerForm=!!$('#owner-payment-form');
+ if(ownerForm){
+  $('#p_available').textContent=fmt(c.reduce((sum,s)=>sum+rem(s),0))+' '+RL();
+  $('#p_alloc_meta').textContent=pn(c.length)+' شیفت';
+ }
  $('#p_rows').innerHTML=c.length?`${c.map(s=>{const a=Math.min(left,dvr(rem(s)));left-=a;
- return `<div class="sr pr" style="align-items:center"><div class="pm"><b>${s.shift_date}</b><small><bdi dir="rtl">${s.start_time}–${s.end_time}</bdi> · قابل ثبت: <bdi>${fmt(rem(s))} ${RL()}</bdi></small></div><input class="am" style="width:120px;text-align:center" data-id="${s.id}" data-max="${rem(s)}" inputmode="numeric" value="${a?fmtN(a):''}" oninput="this.value=nm(this.value);sumP(1)"></div>`}).join('')}`
+ const field=`<input class="am" data-id="${s.id}" data-max="${rem(s)}" inputmode="numeric" value="${a?fmtN(a):''}" oninput="this.value=nm(this.value);sumP(1)"${ownerForm?' aria-label="مبلغ تخصیص به شیفت '+esc(s.shift_date)+'" placeholder="۰"':' style="width:120px;text-align:center"'}>`;
+ if(ownerForm)return `<div class="owner-pay-shift"><div class="owner-pay-shift-info"><b>${esc(s.shift_date)}</b><small><bdi dir="rtl">${esc(s.start_time)} تا ${esc(s.end_time)}</bdi></small><small>قابل ثبت: <bdi>${fmt(rem(s))} ${RL()}</bdi></small></div><label class="owner-pay-shift-amount"><span>مبلغ تخصیص</span>${field}<small>${RL()}</small></label></div>`;
+ return `<div class="sr pr" style="align-items:center"><div class="pm"><b>${s.shift_date}</b><small><bdi dir="rtl">${s.start_time}–${s.end_time}</bdi> · قابل ثبت: <bdi>${fmt(rem(s))} ${RL()}</bdi></small></div>${field}</div>`}).join('')}`
   :'<p class="mu payment-empty">در حال حاضر هیچ شیفت تأییدشده‌ای با مبلغ قابل ثبت وجود ندارد.</p>';
  sumP()}
 function sumP(syncTotal){
@@ -54,8 +76,11 @@ function sumP(syncTotal){
  const receiptSubmit=$('#receipt-submit');if(receiptSubmit)receiptSubmit.disabled=assigned<=0||!document.querySelector('#p_rows .am');
  if(syncTotal)totalInput.value=assigned?fmtN(assigned):'';
  const unassigned=num(totalInput.value)-assigned;
- $('#p_s').innerHTML=`جمع مبلغ برای شیفت‌ها: <bdi><b>${fmtN(assigned)} ${RL()}</b></bdi>${unassigned>0?`<div style="color:var(--wa)"><bdi>${fmtN(unassigned)} ${RL()}</bdi> به هیچ شیفتی اختصاص نیافته و ثبت نمی‌شود.</div>`:''}`;
+ if($('#owner-payment-form')){
+  $('#p_s').innerHTML=`<div class="owner-pay-summary-row"><span>جمع مبلغ تخصیص‌یافته</span><bdi><b>${fmtN(assigned)} ${RL()}</b></bdi></div>${unassigned>0?`<div class="owner-pay-unassigned"><bdi>${fmtN(unassigned)} ${RL()}</bdi> به هیچ شیفتی اختصاص نیافته و ثبت نمی‌شود.</div>`:''}`;
+ }else $('#p_s').innerHTML=`جمع مبلغ برای شیفت‌ها: <bdi><b>${fmtN(assigned)} ${RL()}</b></bdi>${unassigned>0?`<div style="color:var(--wa)"><bdi>${fmtN(unassigned)} ${RL()}</bdi> به هیچ شیفتی اختصاص نیافته و ثبت نمی‌شود.</div>`:''}`;
 }
+
 async function savePay(){const own=curP().owner_id==S.me.id,pid=own?($('#p_p')||{}).value:S.me.id,inp=[...document.querySelectorAll('#p_rows .am')];
  if(!pid)return msg('مسئول فنی را انتخاب کنید.',1);
  const t=nI($('#p_t').value);

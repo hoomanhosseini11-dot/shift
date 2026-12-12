@@ -59,7 +59,7 @@ function subCorrectionControls(id,status,sid,recipient=false){
  const previous=latest?.status==='rejected'?`<p class="mu">درخواست رد شد: ${esc(latest.decision_reason||'')}</p>`:'';
  return previous+(status==='confirmed'?`<button class="d" onclick="requestSubCorrection('${esc(id)}','${esc(sid)}',${recipient})">درخواست اصلاح / ابطال</button>`:'');
 }
-async function refreshSubCorrection(sid,recipient){await Promise.all([loadSub(),loadCr()]);home();if(sid){if(recipient)crOpen(sid);else subHist(sid);}}
+async function refreshSubCorrection(sid,recipient){await Promise.all([loadSubPair()]);home();if(sid){if(recipient)crOpen(sid);else subHist(sid);}}
 function requestSubCorrection(id,sid,recipient){askWhy('دلیل درخواست اصلاح','ارسال درخواست',async reason=>{const r=await sb.rpc('request_sub_entry_void',{p_entry:id,p_reason:reason});if(r.error)return fail(r.error);await refreshSubCorrection(sid,recipient);msg('درخواست برای طرف مقابل ارسال شد');});}
 function decideSubCorrection(id,yes,sid,recipient){const run=async reason=>{const r=await sb.rpc('decide_sub_entry_void',{p_request:id,p_accept:yes,p_reason:reason||null});if(r.error)return fail(r.error);await refreshSubCorrection(sid,recipient);msg(yes?'اصلاح با توافق دو طرف ثبت شد':'درخواست رد شد');};if(yes)askYes('تأیید اصلاح','با تأیید شما تراکنش ابطال می‌شود؛ سابقه حفظ خواهد شد.','تأیید',()=>run(null));else askWhy('دلیل رد درخواست','رد',run);}
 function subVoid(eid,sid){askWhy('ابطال تراکنش','ابطال',async t=>{const r=await sb.rpc('sub_void_entry',{p_id:String(eid),p_reason:t});if(r.error)return fail(r.error);await loadSub();home();if(sid)subHist(sid);msg('ابطال شد و جایگزین باخبر می‌شود')})}
@@ -105,10 +105,11 @@ async function addEnt(){const a=nI($('#e_a').value);if(!a)return msg('مبلغ �
  if(r.error)return fail(r.error);const lx=S.sub.find(y=>y.id==$('#e_s').value);await loadSub();home();msg(isLk(lx)||endedSub(lx)?'ثبت شد و برای تأیید به '+(lx.linked_name||lx.name)+' رفت':'تراکنش ثبت شد')}
 function delEnt(id){askYes('حذف تراکنش','این تراکنش حذف شود؟','حذف',async()=>{
  const r=await sb.from('substitute_entries').delete().eq('id',id);if(r.error)return fail(r.error);S.ent=S.ent.filter(x=>x.id!=id);home();msg('حذف شد')})}
-async function loadSub(){S.sub=[];S.ent=[];if(S.me.role!='pharmacist')return;
+async function loadSub(withCorrections=true){const uid=S.me?.id;S.sub=[];S.ent=[];if(!uid||S.me?.role!='pharmacist')return;
  const[a,e]=await Promise.all([sb.from('substitutes').select('*').order('name'),fetchAll(()=>sb.from('substitute_entries').select('*').order('created_at',{ascending:false}).order('id'))]);
- if(a.error)return fail(a.error);if(e.error)return fail(e.error);S.sub=a.data;S.ent=e.data;await loadSubCorrections()}
-async function loadCr(){
+ if(S.me?.id!==uid)return;
+ if(a.error)return fail(a.error);if(e.error)return fail(e.error);S.sub=a.data;S.ent=e.data;if(withCorrections)await loadSubCorrections()}
+async function loadCr(withCorrections=true){
  const userId=S.me?.id;
  if(S.me?.role!='pharmacist'){S.cr=[];S.subShiftHistory=[];return}
  const request=S.crRequest=(S.crRequest||0)+1;
@@ -119,8 +120,9 @@ async function loadCr(){
  if(S.me?.id!==userId||S.crRequest!==request)return;
  if(ledger.status==='fulfilled'&&!ledger.value.error&&Array.isArray(ledger.value.data))S.cr=ledger.value.data;
  if(history.status==='fulfilled'&&!history.value.error)S.subShiftHistory=history.value.data;
- S.subShiftHistoryError=history.status==='rejected'||!!history.value?.error;await loadSubCorrections();
+ S.subShiftHistoryError=history.status==='rejected'||!!history.value?.error;if(withCorrections)await loadSubCorrections();
 }
+async function loadSubPair(){const uid=S.me?.id;await Promise.all([loadSub(false),loadCr(false)]);if(uid&&S.me?.id===uid&&S.me?.role==='pharmacist')await loadSubCorrections()}
 const shiftPageTabs=[['mine','شیفت‌های من'],['sub','جایگزینی‌های دریافتی']];
 function pharmacistShiftPage(live){
  return segHtml('seg_sh_kind',shiftPageTabs,S.shiftKind||'mine','shiftKindGo')+

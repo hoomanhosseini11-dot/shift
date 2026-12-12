@@ -101,10 +101,12 @@ export function mountPlanningWorkflows(root, {rpc, run, config, formatDate, tehr
     const nameArea=node(kind,'div');nameArea.className='planning-fields';
     const name=input(nameArea,'نام جایگزین','name','text',{maxLength:80});
     const confirm=input(nameArea,'نام واردشده را بررسی کردم','confirmed','checkbox');
-    const rate=input(element,'نرخ توافقی جایگزین ('+unit()+')','rate','text',{required:false});
-    rate.inputMode='numeric';rate.addEventListener('input',()=>{const raw=rawRate(rate.value);rate.value=raw?fmtNumber(Number(raw)):'';});
+    const rateGroup=node(element,'div');rateGroup.className='gc shift-form-group';
+    const rate=input(rateGroup,'نرخ توافقی جایگزین ('+unit()+')','rate','text',{required:false});
+    rate.inputMode='numeric';const rateHint=node(element,'p','');rateHint.className='mu';rateHint.hidden=true;rateHint.setAttribute('aria-live','polite');rate.addEventListener('input',()=>{const raw=rawRate(rate.value);rate.value=raw?fmtNumber(Number(raw)):'';const interpreted=rateValue(rate.value);rateHint.hidden=!(interpreted>0);rateHint.textContent=interpreted>0?'نرخ قابل ثبت: '+money(interpreted)+' در ساعت':'';});
     rate.placeholder=batch?'اختیاری':'نرخ توافقی شیفت (پیش‌فرض)';
-    if(batch){nameArea.classList.add('batch-name-card');name.placeholder='نام و نام خانوادگی';rate.parentElement.classList.add('batch-rate-card');}
+    nameArea.classList.add('gc','shift-form-group');
+    if(batch)name.placeholder='نام و نام خانوادگی';
 
     const choose=choiceControl(kind,'نوع جایگزین','choice',[{value:'',label:'ثبت با نام'},...choices.map(c=>({value:c.id,label:c.name}))],value=>{
       name.disabled=confirm.disabled=Boolean(value);nameArea.hidden=Boolean(value);
@@ -136,6 +138,7 @@ export function mountPlanningWorkflows(root, {rpc, run, config, formatDate, tehr
   }
   function input(parent,label,name,type,options={}) {
     const wrapper=node(parent,'label',label+' ');
+    wrapper.className='shift-form-field';
     const control=node(wrapper,'input');
     Object.assign(control,{name,type,required:true,...options});
     return control;
@@ -301,7 +304,7 @@ export function mountPlanningWorkflows(root, {rpc, run, config, formatDate, tehr
         }
         controls.forEach(c=>c.input.addEventListener('change',updateCount));updateCount();
         const filter=node(element,'details');filter.className='planning-filter-box';node(filter,'summary','انتخاب بر اساس تاریخ و روز هفته');
-        const dates=node(filter,'div');dates.className='recurring-inputs';
+        const dates=node(filter,'div');dates.className='gc recurring-inputs shift-form-group';
         const from=input(dates,'از تاریخ','filter_from','date',{required:false}),to=input(dates,'تا تاریخ','filter_to','date',{required:false});
         const dayHead=node(filter,'div');dayHead.className='planning-head';node(dayHead,'b','روزهای هفته');
         const allDays=actionButton(dayHead,'لغو انتخاب همه');allDays.className='chipb';
@@ -384,8 +387,9 @@ export function mountPlanningWorkflows(root, {rpc, run, config, formatDate, tehr
             p_version:slot.occurrence_version,p_start:data.get('start'),p_end:data.get('end'),
           },'کارکرد برای مسئول فنی اصلی ارسال شد.'));
           slotSummary(element,slot);
-          input(element,'شروع واقعی جایگزین','start','datetime-local',{value:tehranInput(slot.actual_start||slot.starts_at)});
-          input(element,'پایان واقعی جایگزین','end','datetime-local',{value:tehranInput(slot.actual_end||slot.ends_at)});
+          const hours=node(element,'div');hours.className='gc recurring-inputs shift-form-group';
+          input(hours,'شروع واقعی جایگزین','start','datetime-local',{value:tehranInput(slot.actual_start||slot.starts_at)});
+          input(hours,'پایان واقعی جایگزین','end','datetime-local',{value:tehranInput(slot.actual_end||slot.ends_at)});
           element.append(submit);
           const control=modal(actions,element,'ثبت کارکرد جایگزین','ثبت کارکرد','accept');
           if(new Date(slot.starts_at).getTime()>Date.now()){
@@ -534,7 +538,7 @@ export async function renderDueWorkCards(parent,due,slots,{config,run,rpc,format
     const eligible=slot.recipient?slot.state==='accepted'&&['unreported','rejected'].includes(slot.completion_state):actual?.can_report;
     if(eligible){
       const work=n(row,'form','','planning-fields');work.hidden=!!config.openForm;
-      const inputs=n(work,'div','','recurring-inputs');
+      const inputs=n(work,'div','','gc recurring-inputs shift-form-group');
       for(const [name,label,value] of [['start','شروع واقعی',slot.actual_start||slot.starts_at],['end','پایان واقعی',slot.actual_end||slot.ends_at]]){
         const l=n(inputs,'label',label);const input=n(l,'input');input.type='datetime-local';input.name=name;input.required=true;input.value=tehranInput(value);
       }
