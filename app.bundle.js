@@ -657,7 +657,7 @@ async function chPw(){const c=$('#pf_c').value,v=$('#pf_p').value,w=$('#pf_p2').
  const r=await sb.auth.updateUser({password:v});if(r.error)return fail(r.error);['pf_c','pf_p','pf_p2'].forEach(i=>$('#'+i).value='');msg('رمز عبور تغییر کرد')}
 const EYE='<button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>';
 const pwRow=(id,k,ac)=>`<div class="srow"><span class="k">${k}</span><input id="${id}" type="password" dir="ltr" autocomplete="${ac}">${EYE}</div>`;
-const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.115';
+const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.117';
 const ciOn=()=>{try{return localStorage.getItem('ci_on')=='1'}catch(e){return false}};
 function ciTog(){try{localStorage.setItem('ci_on',ciOn()?'0':'1')}catch(e){}home()}
 function pfHead(){const me=S.me,isPh=me.role=='pharmacist',em=S.email||'',un=S.me.username||(em.endsWith('@'+UDOM)?em.slice(0,-(UDOM.length+1)):em);
@@ -910,7 +910,6 @@ function previewHomeDueWork(root){
  root.lastElementChild.querySelector('button').onclick=()=>planningCategory('شیفت‌های نیازمند ثبت کارکرد',cards);
 }
 
-function planningHomeActions(){const rows=(S.planningCalendar||[]).filter(r=>!r.incoming&&r.pharmacy_id===S.cur&&r.planning_state==='accepted'&&r.completion_state==='unreported'&&shiftMinute(r.end_time<=r.start_time?shiftDateOffset(r.shift_gdate,1):r.shift_gdate,r.end_time)<tehranMinute());return rows.length?'<div class="gc"><div class="srow tap" onclick="goPg(\'pln\')"><b>شیفت‌های نیازمند ثبت کارکرد</b><span class="filter-value-wrap"><span class="v">'+pn(rows.length)+'</span>'+uiChevron()+'</span></div></div>':'';}
 function homePh(){const me=S.me,ph=curP(),A=S.shifts.filter(s=>s.pharmacist_id==me.id&&s.status!='voided'&&s.status!='rejected'),M=A.filter(s=>s.shift_date.startsWith(monP())),
  subAmt=M.filter(isSubSh).reduce((a,s)=>a+s.amount,0),
  mt=M.reduce((a,s)=>a+s.amount,0),pendS=A.filter(s=>s.status=='pending').length,
@@ -918,7 +917,7 @@ function homePh(){const me=S.me,ph=curP(),A=S.shifts.filter(s=>s.pharmacist_id==
  pp=S.pay.filter(p=>p.status=='pending'),mine=pp.filter(p=>p.created_by!=me.id).length,wait=pp.length-mine;
  const worked=workedShiftRows().filter(s=>s.status==='confirmed'&&s.shift_date.startsWith(monP())),
   incoming=worked.filter(s=>s.incoming),workedHours=worked.reduce((total,s)=>total+s.hours,0);
- return nextCard(A.concat(S.plan.filter(s=>s.pharmacist_id==S.me.id)))+planningHomeActions()+`<div class="kps pharmacist-home-kpis">${incTile()}${tile('ساعت کارکرد '+MN[tj()[1]-1],fhT(workedHours),`${pn(worked.length)} شیفت تأییدشده${incoming.length?` · ${pn(incoming.length)} جایگزینی`:''}`,'sh')}${tile('کارکرد ناخالص این ماه',fmt(mt),`${RL()}${pendS?` — ${pendS} شیفت در انتظار تأیید`:''}${subAmt?` — شامل ${fmt(subAmt)} برای جایگزین`:''}`,'sh')}
+ return nextCard(A.concat(S.plan.filter(s=>s.pharmacist_id==S.me.id)))+`<div class="kps pharmacist-home-kpis">${incTile()}${tile('ساعت کارکرد '+MN[tj()[1]-1],fhT(workedHours),`${pn(worked.length)} شیفت تأییدشده${incoming.length?` · ${pn(incoming.length)} جایگزینی`:''}`,'sh')}${tile('کارکرد ناخالص این ماه',fmt(mt),`${RL()}${pendS?` — ${pendS} شیفت در انتظار تأیید`:''}${subAmt?` — شامل ${fmt(subAmt)} برای جایگزین`:''}`,'sh')}
  ${ph.owner_id?tile('مانده مطالبات',fmt(claim),RL()+' — شامل مانده انتقالی','fin:rec'):''}<section class="kp projection-card" id="phase1_projection"></section>${ph.owner_id?tile('پرداخت در انتظار تأیید شما',mine,wait?`${wait} ثبت‌شدهٔ شما منتظر مؤسس`:'','fin:rec',mine?'warn':''):''}</div><div class="home-layout home-pharmacist"><div id="home-due-work" class="home-due" hidden></div>${homeSection('calendar',calCard(A.concat(S.plan.filter(s=>s.pharmacist_id==S.me.id)),1))}${homeSection('upcoming',curM()?.ended_at?'':planCard(true))}${homeSection('checkin',!curM()?.ended_at&&ciOn()?ciCard(true):'')}${homeSection('analysis',incCard())}</div>`}
 const firstPharmacyCard=()=>`<section class="first-pharmacy" aria-labelledby="first-pharmacy-title">
  <div class="first-pharmacy-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${IC.store}</svg></div>
