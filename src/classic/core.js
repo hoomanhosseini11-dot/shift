@@ -26,13 +26,62 @@ if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(SB_URL||'')||
 }
 const UDOM='users.shiftapp.app'; // ایمیل ساختگی برای حساب‌های «فقط نام کاربری»
 let offlineTransportBlocked=false;
-const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{autoRefreshToken:true,persistSession:true},global:{fetch:(...args)=>{if(!navigator.onLine||offlineTransportBlocked)return Promise.reject(new DOMException('Offline','AbortError'));return fetch(...args)}}});
+const SESSION_REFRESH_COOLDOWN_MS = 60_000;
+// Only retain a digest for the current refresh credential, never the token itself.
+const refreshCooldowns = new Map();
+function refreshLimited(){
+ return [...refreshCooldowns.values()].some(until=>until>Date.now());
+}
+async function refreshKey(input, options){
+ const body=options?.body ?? (input instanceof Request ? await input.clone().text() : '');
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body));
+ return Array.from(new Uint8Array(digest)).join('.');
+}
+async function sessionTransport(input, options){
+ if (!navigator.onLine || offlineTransportBlocked) throw new DOMException('Offline', 'AbortError');
+ const url = new URL(input instanceof Request ? input.url : input);
+ const isRefresh = url.origin === SB_URL && url.pathname === '/auth/v1/token'
+  && url.searchParams.get('grant_type') === 'refresh_token';
+ if (!isRefresh) return fetch(input, options);
+ const key=await refreshKey(input,options);
+ for(const [id,until] of refreshCooldowns)if(until<=Date.now())refreshCooldowns.delete(id);
+ if(refreshCooldowns.has(key))return new Response(null,{status:429});
+
+ const response = await fetch(input, options);
+ if (response.status === 429) {
+  const retryAfter = response.headers.get('Retry-After');
+  const delay = /^\d+$/.test(retryAfter || '') ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
+  refreshCooldowns.set(key,Date.now()+Math.max(SESSION_REFRESH_COOLDOWN_MS,delay||0));
+ }
+ return response;
+}
+const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{autoRefreshToken:true,persistSession:true},global:{fetch:sessionTransport}});
 const expiredJWT=e=>/jwt expired|token has expired|token is expired/i.test(e?.message||'');
-let sessionRefresh=null;
+let sessionRefresh = null;
+let failedSessionRefresh = null;
 async function renewSession(expectedUid){
- if(!sessionRefresh)sessionRefresh=sb.auth.refreshSession().finally(()=>{sessionRefresh=null});
- const r=await sessionRefresh;
- return !r.error&&r.data?.session?.user?.id===expectedUid;
+ if (failedSessionRefresh?.uid === expectedUid && Date.now() < failedSessionRefresh.retryAt) return false;
+ if (sessionRefresh) return sessionRefresh.uid === expectedUid && await sessionRefresh.result;
+
+ const attempt = {uid: expectedUid, result: null};
+ sessionRefresh = attempt;
+ attempt.result = (async () => {
+  try {
+   const {data, error} = await sb.auth.refreshSession();
+   if (!error && data?.session?.user?.id === expectedUid) return true;
+  } catch {
+   // Leave the original data-read error available to the caller.
+  }
+  if (sessionRefresh === attempt) {
+   failedSessionRefresh = {uid: expectedUid, retryAt: Date.now() + SESSION_REFRESH_COOLDOWN_MS};
+  }
+  return false;
+ })();
+ try {
+  return await attempt.result;
+ } finally {
+  if (sessionRefresh === attempt) sessionRefresh = null;
+ }
 }
 async function readWithSession(factory,uid){
  let r=await factory();
@@ -62,7 +111,7 @@ function msg(t,err){
 }
 window.visualViewport?.addEventListener('scroll',syncToastViewport,{passive:true});
 window.visualViewport?.addEventListener('resize',syncToastViewport,{passive:true});
-const fail=e=>msg(e?.message==='agreement_rate_required'?'ابتدا مؤسس باید نرخ توافقی همکاری را تعیین کند.':e?.message==='owner_setup_required'?'مؤسس باید نرخ پایه و ساعات کاری را تکمیل کند.':e?.message==='shared_pharmacy_overlap'?'این بازه با شیفت داروساز دیگری در همین داروخانه هم‌پوشانی دارد.':e?.message==='unsettled_or_open_work'||e?.message==='opening_balance_unsettled'?'برای پایان همکاری، ابتدا مانده بدهی و شیفت‌های تعیین‌تکلیف‌نشده را بررسی کنید.':expiredJWT(e)?'اعتبار نشست پایان یافته است. دوباره وارد شوید و وضعیت عملیات را بررسی کنید.':'عملیات انجام نشد. لطفاً دوباره تلاش کنید.',1);
+const fail=e=>msg(e?.message==='agreement_rate_required'?'ابتدا مؤسس باید نرخ توافقی همکاری را تعیین کند.':e?.message==='owner_setup_required'?'مؤسس باید نرخ پایه و ساعات کاری را تکمیل کند.':e?.message==='shared_pharmacy_overlap'?'این بازه با شیفت داروساز دیگری در همین داروخانه هم‌پوشانی دارد.':e?.message==='unsettled_or_open_work'||e?.message==='opening_balance_unsettled'?'برای پایان همکاری، ابتدا مانده بدهی و شیفت‌های تعیین‌تکلیف‌نشده را بررسی کنید.':expiredJWT(e)&&refreshLimited()?'تمدید ورود موقتاً متوقف شده است. کمی بعد دوباره تلاش کنید.':expiredJWT(e)?'اعتبار نشست پایان یافته است. دوباره وارد شوید و وضعیت عملیات را بررسی کنید.':'عملیات انجام نشد. لطفاً دوباره تلاش کنید.',1);
 
 let S={me:null,ms:[],cur:null,shifts:[],pay:[],bal:{},sub:[],ent:[],cr:[],tab:'login',wel:1};
 

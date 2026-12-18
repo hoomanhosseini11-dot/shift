@@ -17,7 +17,7 @@ async function saveShift(button){
  const start=$('#f_s').value,end=$('#f_e').value,substitute=$('#f_o').value,note=$('#f_n').value;
  if((S.offlineOnly||!navigator.onLine)&&(editId||!offlinePrivateAuthoring()||substitute.trim()))return msg('در حالت آفلاین فقط ثبت شیفت شخصی بدون جایگزین امکان‌پذیر است.',1);
  if(S.sub.some(x=>endedSub(x)&&subKey(x.name)===subKey(substitute)))return msg('همکاری با این جایگزین پایان یافته است',1);
- if(!value)return msg(locked?'نرخ توافقی برای این تاریخ تعیین نشده است':'مبلغ را وارد کنید',1);
+ if(!Number.isSafeInteger(value)||value<1)return msg(locked?'نرخ توافقی برای این تاریخ تعیین نشده است':'مبلغ را وارد کنید',1);
  if(!start||!end)return msg('ساعت‌ها را وارد کنید',1);
  if(S.shifts.concat(S.plan||[]).some(x=>x.pharmacy_id==pharmacy&&x.pharmacist_id==S.me.id&&shiftMinute(x.shift_gdate,x.start_time)==shiftMinute(gdate,start)&&x.status!='voided'&&x.status!='rejected'))return msg('این شیفت (همین تاریخ و ساعت شروع) قبلاً ثبت شده است',1);
  const future=shiftMinute(gdate,start)>tehranMinute(),requestedPlan=$('#f_k').value=='plan',planned=requestedPlan||future;

@@ -1,0 +1,32 @@
+const test=require('node:test'), assert=require('node:assert/strict');
+const fs=require('node:fs');
+global.self=global;global.importScripts=()=>{};global.location='https://test.invalid/index.html';
+const lib=require('../supabase.min.js');
+const src=fs.readFileSync(require.resolve('../src/classic/core.js'),'utf8');
+const use=new Function('fetch','SB_URL','navigator','offlineTransportBlocked',src.slice(src.indexOf('const SESSION_REFRESH_COOLDOWN_MS'),src.indexOf('const sb='))+';return sessionTransport');
+test('bundled SDK keeps a throttled session, scopes cooldown, still expires revoked sessions',async()=>{
+ const events=[],calls=[];
+ const make=id=>({access_token:'dummy',refresh_token:id,expires_in:3600,user:{id}});
+ const origin='https://test.supabase.co';
+ const transport=use(async(url,opts)=>{
+  const body=JSON.parse(opts.body);
+  if(url.includes('password'))return Response.json(make(body.email));
+  calls.push(body.refresh_token);
+  if(calls.length===1)return Response.json({message:'slow down'},{status:429});
+  if(calls.length===2)return Response.json(make(body.refresh_token));
+  return Response.json({message:'revoked'},{status:400});
+ },origin,{onLine:true},false);
+ const {auth}=lib.createClient(origin,'dummy',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:transport}});
+ auth.onAuthStateChange(e=>events.push(e));
+ const login=email=>auth.signInWithPassword({email,password:'dummy'});
+ await login('a@example.invalid');
+ for(let i=0;i<2;i++)assert.equal((await auth.refreshSession()).error.status,429);
+ assert.equal(calls.length,1);
+ assert.equal((await auth.getSession()).data.session.user.id,'a@example.invalid');
+ assert.ok(!events.includes('SIGNED_OUT'));
+ await login('b@example.invalid');
+ assert.equal((await auth.refreshSession()).data.session.user.id,'b@example.invalid');
+ assert.equal((await auth.refreshSession()).error.status,400);
+ assert.equal((await auth.getSession()).data.session,null);
+ assert.ok(events.includes('SIGNED_OUT'));
+});

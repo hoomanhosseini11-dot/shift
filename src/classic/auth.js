@@ -30,9 +30,9 @@ function authView(){if(S.wel)return welView();const su=S.tab=='signup';
  ${segHtml('seg_au',[['login','ورود'],['signup','ثبت‌نام']],su?'signup':'login','auGo')}
  <select id="a_r" hidden><option value="pharmacist">مسئول فنی</option><option value="owner">مؤسس</option></select>
  <div class="cw au-r ${su?'open':''}" id="au_r"><div>${segHtml('seg_ar',[['pharmacist','مسئول فنی'],['owner','مؤسس']],'pharmacist','arGo')}</div></div>
- <div class="gc"><div class="cw ${su?'open':''}" id="au_n"><div><div class="srow"><span class="k">نام و نام خانوادگی</span><input id="a_n"></div></div></div>
-  <div class="srow"><span class="k">${su?'ایمیل':'ایمیل یا نام کاربری'}</span><input id="a_u" dir="ltr" autocapitalize="none" autocomplete="username"></div>
-  <div class="srow"><span class="k">رمز عبور</span><input id="a_p" type="password" dir="ltr" autocomplete="${su?'new-password':'current-password'}" onkeydown="if(event.key=='Enter')authGo()"><button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+ <div class="gc"><div class="cw ${su?'open':''}" id="au_n"><div><div class="srow"><label class="k" for="a_n">نام و نام خانوادگی</label><input id="a_n"></div></div></div>
+  <div class="srow"><label class="k" for="a_u">${su?'ایمیل':'ایمیل یا نام کاربری'}</label><input id="a_u" dir="ltr" autocapitalize="none" autocomplete="username"></div>
+  <div class="srow"><label class="k" for="a_p">رمز عبور</label><input id="a_p" type="password" dir="ltr" autocomplete="${su?'new-password':'current-password'}" onkeydown="if(event.key=='Enter')authGo()"><button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
  <div class="cw ${su?'open':''}" id="au_h"><div><p class="mu hint">ایمیل معتبر برای تأیید و بازیابی حساب لازم است.<br>رمز عبور: حداقل ۸ کاراکتر<br>نام کاربری را پس از تأیید ایمیل تعیین کنید.</p></div></div>
  <button class="p bigp" id="au_b"${su?'':' data-nobusy="1"'} onclick="authGo()">${su?'ساخت حساب':'ورود'}</button>
  <div class="au-or"><span>یا</span></div><button type="button" class="gbtn" onclick="googleGo()"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.2 5.5-4.7 7.2l7.6 5.9c4.4-4.1 6.9-10.1 6.9-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg><span>ادامه با گوگل</span></button>
@@ -77,7 +77,7 @@ async function verifyRecoveryCode(){
 }
 let REC=/type=recovery/.test(location.hash);
 function recView(){$('#app').innerHTML=`<div class="ob"><div class="logo br">${LOGO}</div><h1>رمز جدید</h1><p class="mu">یک رمز جدید برای حساب خود انتخاب کنید.</p>
- <div class="gc"><div class="srow"><span class="k">رمز جدید</span><input id="n_p" type="password" dir="ltr" autocomplete="new-password"><button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+ <div class="gc"><div class="srow"><label class="k" for="n_p">رمز جدید</label><input id="n_p" type="password" dir="ltr" autocomplete="new-password"><button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
  <button class="p bigp" onclick="setPw()">ذخیره رمز</button></div>`}
 async function setPw(){const v=$('#n_p').value;if(v.length<8)return msg('رمز حداقل ۸ کاراکتر باشد',1);
  const{data,error}=await sb.auth.updateUser({password:v});if(error)return fail(error);
@@ -108,7 +108,7 @@ async function doLogin(){
    response=await sb.auth.setSession({access_token:tokens.access_token,refresh_token:tokens.refresh_token});
   }else response=await sb.auth.signInWithPassword({email:toEmail(raw),password});
   const {data,error}=response;
-  if(error){msg('ایمیل/نام کاربری یا رمز اشتباه است',1);return}
+  if(error){msg(error.status===429?'تعداد تلاش‌ها زیاد است. کمی بعد دوباره امتحان کنید.':(!error.status||error.status>=500)?'ارتباط با سرور برقرار نشد. دوباره تلاش کنید.':'ایمیل/نام کاربری یا رمز اشتباه است',1);return}
   signedIn=!!data?.session;
   if(!signedIn)msg('ورود کامل نشد. دوباره تلاش کنید.',1)
  }catch(_){msg('ارتباط با سرور برقرار نشد. دوباره تلاش کنید.',1)}
@@ -131,25 +131,24 @@ async function doSignup(){const raw=fa($('#a_u').value).trim().toLowerCase(),nam
 
 // ---------- خوش‌آمد و ثبت‌نام مرحله‌ای ----------
 const GSVG='<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.2 5.5-4.7 7.2l7.6 5.9c4.4-4.1 6.9-10.1 6.9-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>';
-function welView(){$('#app').innerHTML=`<div class="wl"><div class="wl-m"><div class="logo br">${LOGO}</div><h1>${APP}</h1><p class="wl-t">شیفت‌هات منظم،<br><b>حساب‌وکتابت شفاف.</b></p></div><div class="wl-b"><div class="wl-r"><button class="p bigp" onclick="startSU()">ثبت‌نام</button><button class="bigp wl-s" onclick="S.wel=0;S.tab='login';authView()">ورود</button></div><button type="button" class="gbtn" onclick="googleGo()">${GSVG}<span>ادامه با گوگل</span></button></div></div>`}
+function welView(){$('#app').innerHTML=`<div class="wl"><div class="wl-m"><div class="logo br">${LOGO}</div><h1>${APP}</h1><p class="wl-t">فضای کاری دیجیتال مسئولین فنی و مؤسسان داروخانه؛ <b>از برنامه‌ریزی شیفت تا تسویه‌حساب.</b></p></div><div class="wl-b"><div class="wl-r"><button class="p bigp" onclick="startSU()">ثبت‌نام</button><button class="bigp wl-s" onclick="S.wel=0;S.tab='login';authView()">ورود</button></div><button type="button" class="gbtn" onclick="googleGo()">${GSVG}<span>ادامه با گوگل</span></button></div></div>`}
 let SU={st:0,role:'pharmacist',name:'',first:'',last:'',prov:'',phone:'',u:'',p:''};const SUN=3;
 const nPh=v=>{v=fa(v).replace(/\D/g,'');if(v.startsWith('0098'))v=v.slice(4);else if(v.startsWith('98'))v=v.slice(2);if(v[0]!='0')v='0'+v;return/^09\d{9}$/.test(v)?v:''};
 function startSU(){S.wel=0;SU={st:0,role:'pharmacist',name:'',first:'',last:'',prov:'',phone:'',u:'',p:''};suView()}
 function suSave(){[['first','su_first'],['last','su_last'],['phone','su_phone'],['u','su_u'],['p','su_p']].forEach(k=>{const e=$('#'+k[1]);if(e)SU[k[0]]=e.value})}
 function suProv(){suSave();srchSheet('انتخاب استان',Object.keys(IRC),v=>{SU.prov=v;$('#su_pv').textContent=v})}
-const PROVROW=()=>`<div class="srow tap" onclick="suProv()"><span class="k">استان</span><b class="v" id="su_pv" style="direction:rtl">${esc(SU.prov||'انتخاب')}</b></div><div class="srow"><span class="k">شماره همراه</span><input id="su_phone" dir="ltr" inputmode="tel" placeholder="09123456789" value="${esc(SU.phone)}"></div>`;
+const PROVROW=()=>`<div class="srow tap" onclick="suProv()"><label class="k" for="su_phone">استان</span><b class="v" id="su_pv" style="direction:rtl">${esc(SU.prov||'انتخاب')}</b></div><div class="srow"><span class="k">شماره همراه</label><input id="su_phone" dir="ltr" inputmode="tel" placeholder="09123456789" value="${esc(SU.phone)}"></div>`;
 function suView(){const i=SU.st;let t,s,h;
  if(i==0){t='نقش خود را انتخاب کنید.';s='فارماشیفت را متناسب با فعالیت حرفه‌ای خود تجربه کنید.';h=[['pharmacist','مسئول فنی','شیفت‌هایم را ثبت و پیگیری می‌کنم'],['owner','مؤسس','داروخانه دارم و شیفت‌ها را تأیید می‌کنم']].map(o=>`<div class="opt ${SU.role==o[0]?'on':''}" onclick="SU.role='${o[0]}';suView()"><div><b>${o[1]}</b><span>${o[2]}</span></div><i></i></div>`).join('')}
  else if(i==1){t='مشخصات شما';s='برای ورود و اطلاع‌رسانی استفاده می‌شود و برای دیگران نمایش داده نمی‌شود.';h=`<div class="gc"><div class="srow"><label class="k" for="su_first">نام</label><input id="su_first" autocomplete="given-name" value="${esc(SU.first)}"></div><div class="srow"><label class="k" for="su_last">نام خانوادگی</label><input id="su_last" autocomplete="family-name" value="${esc(SU.last)}"></div>${PROVROW()}</div>`}
- else{t='اطلاعات ورود';s='با اینها وارد برنامه می‌شوید.';h=`<div class="gc"><div class="srow"><span class="k">ایمیل</span><input id="su_u" type="email" dir="ltr" autocapitalize="none" autocomplete="email" value="${esc(SU.u)}"></div><div class="srow"><span class="k">رمز عبور</span><input id="su_p" type="password" dir="ltr" autocomplete="new-password" onkeydown="if(event.key=='Enter')suNext()">${EYE}</div></div><p class="mu hint">ایمیل معتبر برای تأیید و بازیابی حساب لازم است.<br>رمز عبور: حداقل ۸ کاراکتر<br>نام کاربری را پس از تأیید ایمیل تعیین کنید.</p>`}
+ else{t='اطلاعات ورود';s='با اینها وارد برنامه می‌شوید.';h=`<div class="gc"><div class="srow"><label class="k" for="su_u">ایمیل</label><input id="su_u" type="email" dir="ltr" autocapitalize="none" autocomplete="email" value="${esc(SU.u)}"></div><div class="srow"><label class="k" for="su_p">رمز عبور</label><input id="su_p" type="password" dir="ltr" autocomplete="new-password" onkeydown="if(event.key=='Enter')suNext()">${EYE}</div></div><p class="mu hint">ایمیل معتبر برای تأیید و بازیابی حساب لازم است.<br>رمز عبور: حداقل ۸ کاراکتر<br>نام کاربری را پس از تأیید ایمیل تعیین کنید.</p>`}
  $('#app').innerHTML=`<div class="ob su"><div class="su-t"><button type="button" class="su-bk" onclick="suBack()" aria-label="برگشت"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button><div class="su-bar"><b style="width:${(i+1)/SUN*100}%"></b></div><span class="su-n">${i+1}/${SUN}</span></div><h1>${t}</h1><p class="mu">${s}</p>${h}<button class="p bigp" style="margin-top:6px" onclick="suNext()">${i==SUN-1?'ساخت حساب':'ادامه'}</button></div>`;if(i===SUN-1&&SU.p)$('#su_p').value=SU.p;}
 function suBack(){suSave();if(SU.st==0){S.wel=1;return authView()}SU.st--;suView()}
 const pfa=s=>String(s).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/\s+/g,' ').trim();
 const persianNamePart=s=>s.split(' ').every(word=>/^[\u0621-\u063A\u0641-\u064A\u067E\u0686\u0698\u06A9\u06AF\u06CC]+(?:\u200c[\u0621-\u063A\u0641-\u064A\u067E\u0686\u0698\u06A9\u06AF\u06CC]+)*$/.test(word));
 const pOk=s=>/^[\u0621-\u063A\u0641-\u064A\u067E\u0686\u0698\u06A9\u06AF\u06CC\u200c]+( [\u0621-\u063A\u0641-\u064A\u067E\u0686\u0698\u06A9\u06AF\u06CC\u200c]+)+$/.test(s),PNM='نام و نام خانوادگی را فارسی و کامل بنویسید';
-async function phoneOk(ph){const r=await sb.rpc('phone_free',{p_phone:ph});if(!r.error&&r.data===false){msg('این شماره قبلاً ثبت شده است',1);return false}return true}
 async function suNext(){suSave();const i=SU.st;
- if(i==1){SU.first=pfa(SU.first);SU.last=pfa(SU.last);SU.name=SU.first+" "+SU.last;if(!persianNamePart(SU.first)||!persianNamePart(SU.last)||!pOk(SU.name))return msg(PNM,1);if(!SU.prov)return msg('استان را انتخاب کنید',1);const ph=nPh(SU.phone);if(!ph)return msg('شماره همراه معتبر نیست (مثل ۰۹۱۲۳۴۵۶۷۸۹)',1);SU.phone=ph;if(!await phoneOk(ph))return}
+ if(i==1){SU.first=pfa(SU.first);SU.last=pfa(SU.last);SU.name=SU.first+" "+SU.last;if(!persianNamePart(SU.first)||!persianNamePart(SU.last)||!pOk(SU.name))return msg(PNM,1);if(!SU.prov)return msg('استان را انتخاب کنید',1);const ph=nPh(SU.phone);if(!ph)return msg('شماره همراه معتبر نیست (مثل ۰۹۱۲۳۴۵۶۷۸۹)',1);SU.phone=ph}
  if(i<SUN-1){SU.st++;return suView()}
  const raw=fa(SU.u).trim().toLowerCase(),isE=raw.includes('@');
  if(!validSignupEmail(raw))return msg('برای ساخت حساب فعلاً ایمیل معتبر لازم است؛ نام کاربری پس از تأیید تعیین می‌شود.',1);if(SU.p.length<8)return msg('رمز حداقل ۸ کاراکتر باشد',1);
@@ -245,7 +244,7 @@ async function setupGo(){
   await boot(user,signal)
  }catch(error){
   console.error(error);
-  msg('تکمیل حساب انجام نشد. دوباره تلاش کنید.',1);
+  msg(error?.code==='23505'?'این شماره قبلاً ثبت شده است.':'تکمیل حساب انجام نشد. دوباره تلاش کنید.',1);
  }finally{
   clearTimeout(timer);
   finHide()

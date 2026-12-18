@@ -1,0 +1,37 @@
+begin;
+do $qa$
+declare p uuid; own uuid; f uuid; o pharmashift_planning.occurrences; ts timestamp; te timestamp; v int; sid uuid; amt bigint; pay uuid; items jsonb;
+begin
+ select id into strict p from profiles where username='demo_arman';
+ select id into strict own from profiles where username='demo_sara';
+ select x.* into strict o from pharmashift_planning.occurrences x join pharmacies ph on ph.id=x.pharmacy_id where ph.owner_id=own and responsible_user_id=p and ends_at<now() and ends_at-starts_at>=interval '1 hour' and plan_state='accepted' and completion_state='unreported' and financial_mode='paid_work' and legacy_shift_id is null and not exists(select from pharmashift_planning.assignments where occurrence_id=x.id) order by starts_at desc limit 1;
+ ts:=o.starts_at at time zone 'Asia/Tehran'; te:=o.ends_at at time zone 'Asia/Tehran'; f:=o.pharmacy_id;
+ perform set_config('request.jwt.claim.sub',p::text,true);
+ perform public.planning_report_work_tehran(o.id,o.version,ts,te);
+ select version into strict v from pharmashift_planning.occurrences where id=o.id and completion_state='submitted';
+ perform set_config('request.jwt.claim.sub',own::text,true);
+ perform public.planning_reject_work(o.id,v,'اصلاح پایان');
+ select version into strict v from pharmashift_planning.occurrences where id=o.id and completion_state='rejected';
+ perform set_config('request.jwt.claim.sub',p::text,true);
+ te:=te-interval '15 minutes';
+ perform public.planning_report_work_tehran(o.id,v,ts,te);
+ select version into strict v from pharmashift_planning.occurrences where id=o.id and completion_state='submitted';
+ perform set_config('request.jwt.claim.sub',own::text,true);
+ sid:=public.planning_confirm_work(o.id,v);
+ assert public.planning_confirm_work(o.id,v)=sid;
+ select amount into strict amt from shifts where id=sid and status='confirmed';
+ assert amt=round(o.hourly_rate*extract(epoch from te-ts)/3600);
+ items:=jsonb_build_array(jsonb_build_object('shift_id',sid,'amount',amt));
+ pay:=public.create_payment(f,p,'1405/09/27',current_date,'QA',items);
+ begin perform public.confirm_payment(pay);raise exception 'self approval';
+ exception when raise_exception then if sqlerrm<>'دسترسی ندارید' then raise;end if;end;
+ perform set_config('request.jwt.claim.sub',p::text,true);
+ perform public.confirm_payment(pay);
+ perform set_config('request.jwt.claim.sub',own::text,true);
+ begin perform public.void_payment(pay,'QA');raise exception 'voided';
+ exception when raise_exception then if sqlerrm<>'payment_not_voidable' then raise;end if;end;
+ assert exists(select from payments where id=pay and status='confirmed' and amount=amt);
+ assert (select sum(i.amount) from payment_items i join payments t on t.id=i.payment_id where i.shift_id=sid and t.status='confirmed')=amt;
+end $qa$;
+select current_setting('plpgsql.check_asserts') checks,'work correction through settlement' passed;
+rollback;

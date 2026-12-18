@@ -1,0 +1,34 @@
+begin;
+do $qa$
+declare p uuid; n uuid; m uuid; s uuid; o pharmashift_planning.occurrences; a uuid; v int;
+begin
+ select id into strict p from profiles where username='demo_arman';
+ select id into strict n from profiles where username='demo_nima';
+ select id into strict m from profiles where username='demo_mahsa';
+ select id into strict s from substitutes where pharmacist_id=p and linked_user_id=n and link_status='active';
+ select x.* into strict o from pharmashift_planning.occurrences x where responsible_user_id=p and starts_at>now() and plan_state='accepted' and completion_state='unreported' and financial_mode='paid_work' and not exists(select from pharmashift_planning.assignments where occurrence_id=x.id) and not pharmashift_planning.has_performer_conflict(x,n) order by starts_at limit 1;
+ perform set_config('request.jwt.claim.sub',p::text,true);
+ a:=public.planning_assign_substitute(o.id,o.version,s);
+ select version into strict v from pharmashift_planning.assignments where id=a and state='pending';
+ perform set_config('request.jwt.claim.sub',m::text,true);
+ begin perform public.planning_incoming_substitute_respond(a,v,'accept'); raise exception 'role failure';
+ exception when insufficient_privilege then null; end;
+ perform set_config('request.jwt.claim.sub',n::text,true);
+ perform public.planning_incoming_substitute_respond(a,v,'accept');
+ select version into strict v from pharmashift_planning.assignments where id=a and state='accepted';
+ perform public.planning_incoming_substitute_respond(a,v,'withdraw','QA');
+ assert exists(select from pharmashift_planning.assignments where id=a and state='withdrawn');
+ perform set_config('request.jwt.claim.sub',p::text,true);
+ select version into strict v from pharmashift_planning.occurrences where id=o.id;
+ a:=public.planning_assign_substitute(o.id,v,s);
+ select version into strict v from pharmashift_planning.assignments where id=a and state='pending';
+ perform set_config('request.jwt.claim.sub',n::text,true);
+ perform public.planning_incoming_substitute_respond(a,v,'reject','QA');
+ assert exists(select from pharmashift_planning.assignments where id=a and state='rejected');
+ perform set_config('request.jwt.claim.sub',p::text,true);
+ select version into strict v from pharmashift_planning.occurrences where id=o.id;
+ a:=public.planning_declare_named_substitute(o.id,v,'آزمایش موقت',true);
+ assert exists(select from pharmashift_planning.assignments where id=a and state='declared' and linked_user_id is null and hourly_rate=o.hourly_rate);
+end $qa$;
+select current_setting('plpgsql.check_asserts') checks, 'substitute' passed;
+rollback;

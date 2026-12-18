@@ -36,6 +36,10 @@ async function boot(user,setupSignal,sessionSignal){
    clearOfflineHistory(user.id);
    return bootErr('دسترسی به پروفایل در این نشست برقرار نشد. از حساب خارج شوید و دوباره وارد شوید.');
   }
+  if(expiredJWT(p.error)&&refreshLimited()){
+   authBootUid=null;
+   return bootErr('تمدید ورود موقتاً متوقف شده است. کمی صبر کنید تا برنامه دوباره تلاش کند.');
+  }
   if(expiredJWT(p.error))return bootErr('اعتبار نشست پایان یافته است. دوباره وارد شوید.');
   if(transportFailure)return bootErr(navigator.onLine?'به سرور وصل نشدیم. دوباره تلاش کنید.':'اینترنت قطع است و اطلاعات کافی روی گوشی ذخیره نشده است. پس از اتصال دوباره تلاش کنید.');
   return bootErr(p.error.message);
@@ -72,8 +76,8 @@ async function boot(user,setupSignal,sessionSignal){
  if(setupSignal)finHide();
  void loadProfileAvatar(user.id);void adminActivity();
  const results=await Promise.all([loadDet(),loadMs(),loadSubPair(),loadPlanningPilot(user.id)]);
- if(offlineRetryBusy&&(!results[1]||S.offlineReadyPh!==S.cur)){restoreOfflineAppSnapshot(user);home();return;}
  if(signal?.aborted||S.me?.id!==user.id)return;
+ if(offlineRetryBusy&&(!results[1]||S.offlineReadyPh!==S.cur)){restoreOfflineAppSnapshot(user);home();return;}
  await syncSubNames();
  if(signal?.aborted||S.me?.id!==user.id)return;
  S.notificationReady=user.id;

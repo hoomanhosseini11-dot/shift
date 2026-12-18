@@ -1,0 +1,44 @@
+import {readFile,writeFile,cp,access,rm} from 'node:fs/promises';
+import {resolve,join,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {Script} from 'node:vm';
+import assert from 'node:assert/strict';
+const root=dirname(dirname(fileURLToPath(import.meta.url)));
+const src=root;
+import {execFileSync} from 'node:child_process';
+const origin='https://pharmashift-staging-28102.hooman-sarrasid.workers.dev';
+const url='https://zsdtraulvzawcsosqgci.supabase.co';
+const key=process.env.PHARMASHIFT_STAGING_KEY||'';
+const prod='https://xzdshyqcmmponlltwsfl.supabase.co';
+const prodOrigin='https://app.pharmashift.ir';
+assert(process.argv[2],'Specify a new output directory');
+const dest=resolve(process.argv[2]);
+assert(!dest.startsWith(root+'/')&&dest!==root,'Output must be outside source repository');
+assert(/^sb_publishable_[A-Za-z0-9_-]+$/.test(key),'Staging publishable key required');
+assert(!(await readFile(join(src,'staging-config.js'),'utf8')).includes(key),'Do not use production key');
+assert(!(await access(dest).then(()=>true,()=>false)),'Output must not exist');
+for(const file of ['admin-auth.js','admin-dashboard.js','admin.css','admin.html','app.bundle.js','badge-96.png','base.css','icon-192.png','icon-512.png','index.html','manifest.webmanifest','recover.html','src','staging-config.js','supabase.min.js','sw.js']){
+ await cp(join(src,file),join(dest,file),{recursive:true,errorOnExist:true,force:false});
+}
+const read=p=>readFile(join(dest,p),'utf8');
+const write=(p,s)=>writeFile(join(dest,p),s);
+const corePath='src/classic/core.js';
+const core=await read(corePath);
+assert(core.includes("SB_URL!=='"+prod+"'")&&core.includes("location.origin!=='"+prodOrigin+"'"),'Production guard changed; review before building staging');
+await write(corePath,core.replace(prod,url).replace(prodOrigin,origin).replace('این نسخه فقط روی دامنه رسمی فارماشیفت قابل اجراست.','این نسخه فقط روی نشانی آزمایشی فارماشیفت قابل اجراست.').replace('Production origin and configuration required','Staging origin and configuration required'));
+await write('staging-config.js','window.pharmaShiftStaging = '+JSON.stringify({url,key,usernameGateway:false,googleAuthVerified:false,vapidPublicKey:''})+';\n');
+const order=JSON.parse(await read('src/classic/order.json'));
+const bundle=(await Promise.all(order.map(p=>read('src/classic/'+p)))).join('');
+new Script(bundle);await write('app.bundle.js',bundle);
+const html=await read('index.html');
+await write('index.html',html.replace('<title>فارماشیفت</title>','<title>فارماشیفت — محیط آزمایشی</title>').replace('<body>','<body>\n<div id="staging-status" role="status" style="text-align:center;padding:6px;background:#8a5300;color:white;font-size:13px">محیط آزمایشی — فقط حساب و دادهٔ تست</div>'));
+const manifest=JSON.parse(await read('manifest.webmanifest'));manifest.name='فارماشیفت آزمایشی';manifest.short_name='فارماشیفت آزمایشی';await write('manifest.webmanifest',JSON.stringify(manifest,null,2)+'\n');
+if(process.env.PHARMASHIFT_STAGING_ADMIN==='1'){
+ const auth=await read('admin-auth.js');
+ assert(auth.includes(prod)&&auth.includes(prodOrigin),'Production admin guard changed');
+ await write('admin-auth.js',auth.replace(prod,url).replace(prodOrigin,origin).replace('این نسخه فقط روی دامنه رسمی فارماشیفت قابل اجراست.','این نسخه فقط روی نشانی آزمایشی فارماشیفت قابل اجراست.').replace('Production origin and configuration required','Staging origin and configuration required'));
+ const admin=await read('admin.html');await write('admin.html',admin.replace('<title>فارماشیفت | مدیریت</title>','<title>فارماشیفت | مدیریت آزمایشی</title>').replace('<body class="admin-shell">','<body class="admin-shell"><div id="staging-status" role="status" style="text-align:center;padding:6px;background:#8a5300;color:white">مدیریت آزمایشی — فقط داده تست</div>'));
+}else for(const f of ['admin.html','admin-auth.js','admin-dashboard.js','admin.css'])await rm(join(dest,f));
+assert(!bundle.includes(prod),'Staging bundle references production project');
+execFileSync(process.execPath,[join(root,'scripts/shell-integrity.mjs'),dest]);
+console.log('Staging build ready locally; no deployment performed');

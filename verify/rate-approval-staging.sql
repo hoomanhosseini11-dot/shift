@@ -1,0 +1,33 @@
+begin;
+do $test$
+declare m public.memberships; own uuid; actor uuid; d date:=(now() at time zone 'Asia/Tehran')::date+1; r uuid; old_id uuid; prior bigint; n bigint; checksum text; before_cnt int;
+begin
+ select * into strict m from public.memberships where user_id=(select id from public.profiles where username='demo_arman') and ended_at is null and pharmacy_id in (select id from public.pharmacies where owner_id=(select id from public.profiles where username='demo_sara'));
+ select owner_id into own from public.pharmacies where id=m.pharmacy_id;
+ prior:=pharmashift_internal.agreement_rate(m.pharmacy_id,m.user_id,d);
+ assert prior>0;
+ select md5(string_agg(id::text||amount::text,',' order by id)) into checksum from public.shifts where pharmacist_id=m.user_id and status in ('confirmed','pending');
+ select count(*) into before_cnt from pharmashift_planning.occurrences where responsible_user_id=m.user_id and pharmacy_id=m.pharmacy_id and starts_at::date>=d and plan_state='accepted' and completion_state='unreported';
+ perform set_config('request.jwt.claim.sub',own::text,true);
+ old_id:=public.propose_membership_rate(m.id,d,prior+10000);
+ assert public.propose_membership_rate(m.id,d,prior+10000)=old_id;
+ r:=public.propose_membership_rate(m.id,d,prior+20000);
+ assert pharmashift_internal.agreement_rate(m.pharmacy_id,m.user_id,d)=prior;
+ perform set_config('request.jwt.claim.sub',m.user_id::text,true);
+ assert exists(select from public.my_pending_rates() where id=r);
+ assert not exists(select from public.my_pending_rates() where id=old_id);
+ perform public.decide_membership_rate(r,false);
+ assert pharmashift_internal.agreement_rate(m.pharmacy_id,m.user_id,d)=prior;
+ perform set_config('request.jwt.claim.sub',own::text,true);
+ r:=public.propose_membership_rate(m.id,d,prior+30000);
+ perform set_config('request.jwt.claim.sub',m.user_id::text,true);
+ perform public.decide_membership_rate(r,true);
+ assert pharmashift_internal.agreement_rate(m.pharmacy_id,m.user_id,d)=prior+30000;
+ assert pharmashift_internal.agreement_rate(m.pharmacy_id,m.user_id,d-1)=prior;
+ assert not exists(select from public.my_pending_rates() where id=r);
+ assert checksum=(select md5(string_agg(id::text||amount::text,',' order by id)) from public.shifts where pharmacist_id=m.user_id and status in ('confirmed','pending'));
+ assert not exists(select from pharmashift_planning.occurrences where responsible_user_id=m.user_id and pharmacy_id=m.pharmacy_id and (starts_at at time zone 'Asia/Tehran')::date>=d and plan_state='accepted' and completion_state='unreported' and legacy_shift_id is null and financial_mode='paid_work' and hourly_rate<>prior+30000);
+ perform set_config('qa.upcoming',before_cnt::text,true);
+end $test$;
+select current_setting('qa.upcoming') upcoming, current_setting('plpgsql.check_asserts') assertions;
+rollback;

@@ -189,7 +189,7 @@ button.p{box-shadow:none}
 .rows{display:block}.sr.pr{flex-wrap:wrap;gap:0 10px}.sr.pr .pm{flex:1;min-width:0}.sr .pa{width:100%;margin-top:14px}.sr .pa button{flex:1;padding:10px;border-radius:12px}.sr .pit{width:100%;font-size:12px;line-height:1.9;margin-top:10px}
 .srow{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:54px;border-bottom:1px solid var(--bd)}
 .srow:last-child{border-bottom:0}.srow.tap{cursor:pointer;transition:opacity .15s}.srow.tap:active{opacity:.55}
-.srow>span.k{color:var(--mu)}.srow>b.v{font-weight:600;direction:ltr}
+.srow>span.k,.srow>label.k{color:var(--mu)}.srow>b.v{font-weight:600;direction:ltr}
 .srow input{border:0;background:none;flex:1;min-width:0;padding:8px 0;text-align:left;outline:0}
 .srow.sg{padding:8px 0;display:block}.srow.sg .seg{margin:0}
 .plus{width:34px;height:34px;border-radius:50%;background:var(--tx);color:var(--bg);display:grid;place-items:center;font-size:24px;line-height:1;font-weight:500;flex:none}

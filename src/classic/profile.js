@@ -16,7 +16,7 @@ async function chPw(){const c=$('#pf_c').value,v=$('#pf_p').value,w=$('#pf_p2').
  const r=await sb.auth.updateUser({password:v});if(r.error)return fail(r.error);['pf_c','pf_p','pf_p2'].forEach(i=>$('#'+i).value='');msg('رمز عبور تغییر کرد')}
 const EYE='<button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>';
 const pwRow=(id,k,ac)=>`<div class="srow"><span class="k">${k}</span><input id="${id}" type="password" dir="ltr" autocomplete="${ac}">${EYE}</div>`;
-const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.117';
+const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.123';
 const ciOn=()=>{try{return localStorage.getItem('ci_on')=='1'}catch(e){return false}};
 function ciTog(){try{localStorage.setItem('ci_on',ciOn()?'0':'1')}catch(e){}home()}
 function pfHead(){const me=S.me,isPh=me.role=='pharmacist',em=S.email||'',un=S.me.username||(em.endsWith('@'+UDOM)?em.slice(0,-(UDOM.length+1)):em);
@@ -59,7 +59,29 @@ function reloadApp(){location.href=location.pathname+'?v='+Date.now()}
 const menuRowContent=(ic,t,s)=>`<div class="ic"><svg viewBox="0 0 24 24">${IC[ic]}</svg></div><div class="tx"><b>${t}</b>${s?`<small>${s}</small>`:''}</div><span class="chv"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></span>`;
 const mrow=(ic,t,s,on,cls)=>`<div class="mr ${cls||''}" onclick="${on}">${menuRowContent(ic,t,s)}</div>`;
 
-async function loadDet(){const uid=S.me.id;const [r,c]=await Promise.all([sb.from('member_details').select('*'),sb.from('user_contact').select('phone,province').eq('user_id',uid).maybeSingle()]);if(S.me?.id!==uid)return;if(r.error)console.error(r.error);if(c.error)console.error(c.error);S.dets={};(r.data||[]).forEach(x=>S.dets[x.user_id]=x);S.contact=c.data||{};S.det=S.dets[uid]||{};}
+async function loadDet(){
+ const state=S,uid=state.me.id,request=state.detailRequest=(state.detailRequest||0)+1;
+ const read=f=>readWithSession(f,uid).catch(error=>({error}));
+ const [r,c]=await Promise.all([
+  read(()=>sb.from('member_details').select('*')),
+  read(()=>sb.from('user_contact').select('phone,province').eq('user_id',uid).maybeSingle())
+ ]);
+ if(state!==S||S.me?.id!==uid||request!==S.detailRequest)return false;
+ const same=S.detailsUid===uid;
+ S.detailsUid=uid;
+ S.detailFailed=!!r.error||!Array.isArray(r.data);
+ S.contactFailed=!!c.error;
+ // Keep only this account's own last known data on a failed read.
+ if(S.detailFailed){S.det=same?S.det||{}:{};S.dets={[uid]:S.det};}
+ else{S.dets=Object.fromEntries(r.data.map(row=>[row.user_id,row]));S.det=S.dets[uid]||{};}
+ S.contact=c.error?(same?S.contact||{}:{}):c.data||{};
+ return !S.detailFailed&&!S.contactFailed;
+}
+async function reloadDetails(){
+ const state=S,k=S.pfp;
+ await loadDet();
+ if(S===state&&S.pfp===k)home();
+}
 function slide(el,show){if(!el)return;clearTimeout(el._st);const rm=matchMedia('(prefers-reduced-motion:reduce)').matches,T='.3s cubic-bezier(.2,.9,.25,1)',P=['marginTop','marginBottom','paddingTop','paddingBottom'],pc=getComputedStyle(el.parentNode),gp=(/flex/.test(pc.display)&&/^column/.test(pc.flexDirection))?(parseFloat(pc.rowGap)||0):0;
  if(show){if(!el.hidden&&!el._cl)return;el._cl=0;el.style.cssText='';el.hidden=false;if(rm)return;const cs=getComputedStyle(el),tg={};P.forEach(k=>tg[k]=cs[k]);const h=el.scrollHeight;
   el.style.overflow='hidden';el.style.height='0px';el.style.opacity='0';P.forEach(k=>el.style[k]=(k=='marginTop'?-gp:0)+'px');el.offsetHeight;
@@ -78,13 +100,30 @@ function cpv(b,v){const t=b?.textContent,ok=()=>{if(!b)return msg('کپی شد �
 function payBtns(uid){const m=(S.dets||{})[uid];if(!m||uid==S.me.id)return'';const b=[];if(m.card_number)b.push(`<button onclick="cpv(this,'${fa(m.card_number)}')">کپی کارت</button>`);if(m.sheba)b.push(`<button onclick="cpv(this,'${fa(m.sheba)}')">کپی شبا</button>`);if(m.phone)b.push(`<button onclick="cpv(this,'${fa(m.phone)}')">کپی موبایل</button>`);
  const who=[m.bank_name,m.account_holder].filter(Boolean).map(esc).join(' · ');return b.length||who?`${who?`<small>${who}</small>`:''}${b.length?`<div class="pb">${b.join('')}</div>`:''}`:''}
 function payMeta(uid){const m=(S.dets||{})[uid||S.me.id]||{},o=[];if(m.phone)o.push(['شماره موبایل',m.phone,'l']);if(m.bank_name||m.account_holder)o.push(['بانک / صاحب حساب',[m.bank_name,m.account_holder].filter(Boolean).join(' — ')]);if(m.card_number)o.push(['شماره کارت',m.card_number,'w']);if(m.sheba)o.push(['شماره شبا',m.sheba,'w']);return o}
-async function saveDet(){const g=(id,k)=>$(id)?$(id).value:((S.det||{})[k]||''),cl=s=>fa(String(s||'')).replace(/[\s-]/g,''),tx=s=>String(s||'').trim().replace(/[<>&"']/g,''),
+async function saveDet(){
+ const state=S,uid=S.me.id;
+ if(S.detailFailed||S.contactFailed||S.detailsUid!==uid)return msg('ابتدا اطلاعات حساب را دوباره دریافت کنید.',1);
+ const g=(id,k)=>$(id)?$(id).value:((S.det||{})[k]||''),cl=s=>fa(String(s||'')).replace(/[\s-]/g,''),tx=s=>String(s||'').trim().replace(/[<>&"']/g,''),
  ph=cl($('#d_ph')?$('#d_ph').value:((S.det||{}).phone||S.contact?.phone||'')),cd=cl(g('#d_cd','card_number')),sh=cl(g('#d_sh','sheba')).toUpperCase(),bk=tx(g('#d_bk','bank_name')),ho=tx(g('#d_ho','account_holder'));
  if(ph&&!/^09\d{9}$/.test(ph))return msg('شماره موبایل باید ۱۱ رقم و با ۰۹ شروع شود',1);
  if(cd&&!/^\d{16}$/.test(cd))return msg('شماره کارت باید ۱۶ رقم باشد',1);
  if(sh&&!/^IR\d{24}$/.test(sh))return msg('شماره شبا باید با IR شروع شود و ۲۴ رقم داشته باشد',1);
- const r=await sb.rpc('save_my_details',{p_phone:ph,p_bank:bk,p_holder:ho,p_card:cd,p_sheba:sh});if(r.error)return fail(r.error);
- await loadDet();const d=S.det||{};if((cd&&d.card_number!=cd)||(sh&&d.sheba!=sh)||(ph&&d.phone!=ph)||(bk&&d.bank_name!=bk))return msg('روی سرور ذخیره نشد؛ فایل admin_and_details.sql را در Supabase اجرا کنید',1);S.pfp=null;home();msg('ذخیره شد ✓')}
+ if(state.savingDetails)return;
+ state.savingDetails=true;
+ try{
+  const r=await sb.rpc('save_my_details',{p_phone:ph,p_bank:bk,p_holder:ho,p_card:cd,p_sheba:sh});
+  if(state!==S||uid!==S.me?.id)return;
+  if(r.error)return fail(r.error);
+  const loaded=await loadDet();
+  if(state!==S||uid!==S.me?.id)return;
+  const d=S.det||{};
+  if(!loaded||Object.entries({card_number:cd,sheba:sh,phone:ph,bank_name:bk,account_holder:ho}).some(([key,v])=>(d[key]||'')!==v)){
+   home();return msg('درخواست ارسال شد. برای اطمینان از ذخیره، اطلاعات حساب را دوباره بررسی کنید.',1);
+  }
+  S.pfp=null;home();msg('ذخیره شد ✓');
+ }catch{if(S===state)msg('نتیجهٔ ذخیره مشخص نیست. اطلاعات حساب را دوباره بررسی کنید.',1)}
+ finally{state.savingDetails=false}
+}
 function pharmacyList(){
  const tab=S.phTab||'active',key='archived-pharmacies-seen:'+S.me.id;
  let seen=[];
@@ -201,7 +240,10 @@ function setPhHistoryTab(tab){
 function securityView(){const googleOrigin=S.prov==='google';const validEmail=validSignupEmail(S.email||'')&&!S.email.endsWith('@'+UDOM);return `<div class="security-view"><div class="sec">روش‌های ورود به حساب</div>${googleAccountCard()}<div class="card security-card"><div class="security-head"><span class="security-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg></span><b>رمز عبور</b><span class="security-status">${googleOrigin?'از طریق ایمیل':'ورود با رمز'}</span></div><p class="mu">${googleOrigin?'برای تعیین یا تغییر رمز عبور، ابتدا ایمیل حساب را تأیید کنید.':'برای تغییر رمز عبور، رمز فعلی خود را وارد کنید.'}</p>${googleOrigin?(validEmail?'<button class="security-action" onclick="securityPasswordRecovery()">تعیین یا تغییر رمز عبور</button>':''):'<button class="security-action" onclick="pwOpen()">تغییر رمز عبور</button>'}</div><div class="sec">مدیریت حساب</div><div class="mg">${mrow('logout','خروج از حساب کاربری','','askLogout()','red')}</div></div>`;}
 function securityPasswordRecovery(){const email=S.email||'';if(!validSignupEmail(email)||email.endsWith('@'+UDOM))return;openSheet('تأیید ایمیل',`<p class="mu security-confirm-text">برای تعیین رمز عبور، کد تأیید به ایمیل حساب شما ارسال می‌شود.</p><div class="security-email latin" dir="ltr">${esc(email)}</div><div class="security-confirm-actions"><button type="button" onclick="closeSheet(3)">انصراف</button><button type="button" class="p" id="security_send_code">ارسال کد</button></div>`,3);$('#security_send_code').onclick=async()=>{const b=$('#security_send_code');if(b.disabled)return;b.disabled=true;try{securityRecovery=true;await requestRecovery(email);if(recoveryEmail===email)closeSheet(3,true);else securityRecovery=false}finally{b.disabled=false}};}
 function pfCard(){const me=S.me,dt=S.det||{},k=S.pfp,isPh=me.role=='pharmacist',em=S.email||'',un=S.me.username||(em.endsWith('@'+UDOM)?em.slice(0,-(UDOM.length+1)):em),np=S.ms.length;
- if(k=='acc'){const ph=dt.phone||S.contact?.phone||'',row=(k,v)=>`<div class="srow"><span class="k">${k}</span><b class="v" dir="auto" style="text-align:left">${v||'—'}</b></div>`;return `<div id="ac_v"><div class="gc">${row('نام',esc(me.full_name))}${row('نام کاربری',`<bdi dir="ltr" class="latin">${esc(un)}</bdi>`)}${row('ایمیل',(S.email&&!S.email.endsWith('@'+UDOM))?`<bdi dir="ltr" class="latin">${esc(S.email)}</bdi>`:'')}${row('استان',esc(S.contact?.province||''))}${row('نقش',(isPh?'مسئول فنی':'مؤسس'))}<div class="srow"><span class="k">شماره موبایل</span><b class="v" id="ac_ph" style="text-align:left"><bdi dir="ltr" class="latin">${esc(ph)||'—'}</bdi></b></div></div><div class="wl-r" style="margin-top:10px"><button class="p bigp" onclick="accEdit(1)">ویرایش</button></div></div><div id="ac_f" hidden><p class="mu" style="margin:0 4px 10px">فقط شمارهٔ موبایل قابل ویرایش است.</p><div class="fm"><label>شماره موبایل<input id="d_ph" type="tel" inputmode="numeric" dir="ltr" placeholder="09123456789" value="${esc(ph)}" data-o="${esc(ph)}"></label></div><div class="wl-r" style="margin-top:10px"><button class="p bigp" onclick="Promise.resolve(saveDet()).then(()=>accEdit(0,1))">ذخیره</button><button class="bigp wl-s" onclick="accEdit(0)">انصراف</button></div></div>`}
+ if(['acc','bank'].includes(k)&&(S.detailFailed||S.contactFailed)){
+  return '<div class="gc"><p>اطلاعات حساب کامل دریافت نشد. برای جلوگیری از تغییر ناخواسته، ویرایش موقتاً بسته است.</p><button class="p wide" onclick="reloadDetails()">دریافت دوباره</button></div>';
+ }
+ if(k=='acc'){const ph=dt.phone||S.contact?.phone||'',row=(k,v)=>`<div class="srow"><span class="k">${k}</span><b class="v" dir="auto" style="text-align:left">${v||'—'}</b></div>`;return `<div id="ac_v"><div class="gc">${row('نام',esc(me.full_name))}${row('نام کاربری',`<bdi dir="ltr" class="latin">${esc(un)}</bdi>`)}${row('ایمیل',(S.email&&!S.email.endsWith('@'+UDOM))?`<bdi dir="ltr" class="latin">${esc(S.email)}</bdi>`:'')}${row('استان',esc(S.contact?.province||''))}${row('نقش',(isPh?'مسئول فنی':'مؤسس'))}<div class="srow"><span class="k">شماره موبایل</span><b class="v" id="ac_ph" style="text-align:left"><bdi dir="ltr" class="latin">${esc(ph)||'—'}</bdi></b></div></div><div class="wl-r" style="margin-top:10px"><button class="p bigp" onclick="accEdit(1)">ویرایش</button></div></div><div id="ac_f" hidden><p class="mu" style="margin:0 4px 10px">فقط شمارهٔ موبایل قابل ویرایش است.</p><div class="fm"><label>شماره موبایل<input id="d_ph" type="tel" inputmode="numeric" dir="ltr" placeholder="09123456789" value="${esc(ph)}" data-o="${esc(ph)}"></label></div><div class="wl-r" style="margin-top:10px"><button class="p bigp" onclick="saveDet()">ذخیره</button><button class="bigp wl-s" onclick="accEdit(0)">انصراف</button></div></div>`}
  if(k=='bank')return bkCard(dt);
  if(k=='ph')return `<div class="settings-pharmacies"><div class="gc np settings-pharmacy-actions"><div class="srow tap add" onclick="openNewPh()"><span class="plus">+</span><b>افزودن داروخانه</b></div><div class="srow tap add" onclick="openJoin()"><span class="plus">+</span><b>پیوستن با کد دعوت</b></div></div>
  ${pharmacyList()}</div>`;

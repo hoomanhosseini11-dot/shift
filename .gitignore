@@ -1,0 +1,23 @@
+# Local secrets and environment configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+service-account*.json
+
+# Backups, archives, dependencies and local outputs
+*.zip
+*.dump
+*.backup
+*.bak
+*.sqlite
+*.sqlite3
+*.db
+node_modules/
+staging-out/
+pharmashift-local-*/
+*.log
