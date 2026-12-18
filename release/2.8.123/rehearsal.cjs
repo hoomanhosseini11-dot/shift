@@ -2,12 +2,16 @@
 const {PGlite}=require('@electric-sql/pglite'),assert=require('node:assert/strict');
 const read=n=>require('node:fs').readFileSync(require('node:path').join(__dirname,n),'utf8');
 const db=new PGlite();
-const one=read('01-contact-rate-invite.sql'),two=read('02-after-compatibility.sql');
+const one=read('01-contact-rate-open-signup.sql'),two=read('02-after-compatibility-open-signup.sql');
 const testCopy=s=>s.replace('IF NOT false /*','IF NOT true /*');
 const run=s=>db.exec(s);
 const fail=async(s,re)=>{await assert.rejects(run(s),re);await run('ROLLBACK;')};
 const metrics=async()=> (await run(read('00-read-only.sql'))).find(x=>x.rows.length).rows[0];
 const state=async()=>Object.values(await metrics()).map(Number);
+async function assertNoSignupGate() {
+ const {rows:[row]} = await db.query("select to_regnamespace('pharmashift_invitation') is null as no_schema, to_regprocedure('public.pharmashift_before_user_created(jsonb)') is null as no_function");
+ assert.deepEqual(row, {no_schema:true,no_function:true});
+}
 (async()=>{try{
  await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE SCHEMA auth;
  CREATE SCHEMA pharmashift_admin; CREATE FUNCTION pharmashift_admin.reject_operator_profile() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
@@ -37,7 +41,7 @@ const state=async()=>Object.values(await metrics()).map(Number);
  create function public.notif_add(uuid,text,text,text,text,bigint,text) returns void language plpgsql as $$begin return;end$$;
  create function public.set_membership_dated_rate(p_membership uuid,p_day date,p_rate bigint) returns void language plpgsql as $$begin return;end$$;`);
  for(const n of ['profiles','pharmacies','memberships','shifts','payments','payment_items','member_details','invites'])await run('alter table '+n+' enable row level security');
- const baseline=[0,1,1,0,0,1,6,9],intermediate=[3,0,1,1,3,1,6,9],final=[3,0,0,1,3,1,0,9];
+ const baseline=[0,1,1,0,0,1,6,9],intermediate=[3,0,1,0,3,1,6,9],final=[3,0,0,0,3,1,0,9];
  assert.deepEqual(await state(),baseline);
  await fail(one,/BACKUP_AND_RATE/);await fail(two,/LEGACY_COMPATIBILITY/);
  await fail(testCopy(two),/does not exist/);
@@ -72,16 +76,11 @@ const state=async()=>Object.values(await metrics()).map(Number);
  assert.deepEqual((await db.query('select phone from user_contact')).rows,[{phone:'a'}]);
  await assert.rejects(db.query('select other from user_contact'));
  await run('reset role');
- await run(`insert into pharmashift_invitation.pilot_emails values(sha256(convert_to('qa@example.invalid','UTF8')),now()+interval '1 hour');
- set role supabase_auth_admin;`);
- const check=async email=>(await db.query('select public.pharmashift_before_user_created($1::jsonb) as j',[JSON.stringify({user:{email}})])).rows[0].j;
- assert.deepEqual(await check('QA@example.invalid'),{});
- assert.equal((await check('no@example.invalid')).error.http_code,403);
- await run('reset role');
+ await assertNoSignupGate();
  await fail(inject(two),/division by zero/);assert.deepEqual(await state(),intermediate);
- await run(testCopy(two));assert.deepEqual(await state(),final);
+ await run(testCopy(two));assert.deepEqual(await state(),final);await assertNoSignupGate();
  await run("insert into user_contact values(gen_random_uuid(),'c','test','hidden');set role anon");
  await assert.rejects(db.query("select phone_free('x')"));await assert.rejects(db.query('select phone from user_contact'));
  await run('reset role;set role authenticated');await db.query("select phone_free('x')");
- console.log('PASS',JSON.stringify({baseline,intermediate,final}),'locks, order, drift, rollback x2, RLS, hook, trigger and phone');
+ console.log('PASS',JSON.stringify({baseline,intermediate,final}),'locks, order, drift, rollback x2, RLS, signup gate absent, trigger and phone');
 }finally{await db.close()}})().catch(e=>{console.error(e.message,e.detail,e.where);process.exitCode=1});
