@@ -1,5 +1,6 @@
 [
   "core.js",
+  "legal.js",
   "auth.js",
   "data-loading.js",
   "finance-dashboard.js",

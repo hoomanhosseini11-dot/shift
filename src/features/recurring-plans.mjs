@@ -85,6 +85,7 @@ export function mountRecurringPlans(root, config) {
           <p data-rate-preview class="mu" aria-live="polite" hidden></p><p data-preview aria-live="polite"></p>
         </div>
         <p data-hours-warning role="status" hidden>بخشی از برنامه خارج از ساعات کاری داروخانه است. می‌توانید ارسال را ادامه دهید.</p>
+        <p class="mu" data-conflict-warning role="status" hidden>بخشی از برنامه با نوبتی در داروخانهٔ انتخاب‌شده هم‌پوشانی دارد.</p>
         <button class="p wide" type="submit" disabled>ارسال برنامه</button><p data-modal-status role="status" class="planning-modal-status"></p>
       </form>
     </section></div><section class="card"><div class="planning-head"><div class="ml">درخواست‌ها</div><span class="planning-request-count" data-pending-count>۰</span></div><div data-request-group><h3>درخواست‌های برنامه</h3><ul data-requests></ul></div>
@@ -104,6 +105,11 @@ export function mountRecurringPlans(root, config) {
   form.elements.from.value = from;
   form.elements.through.value = through;
   const members=config.founderMembers||[];
+  const pharmacies=config.creationPharmacies?.length?config.creationPharmacies:[{
+    id:pharmacyId,name:config.pharmacyName||'داروخانهٔ فعلی',mode:config.mode,
+    agreementRate:config.agreementRate,outsideHours:config.outsideHours,
+  }];
+  const pharmacyById=new Map(pharmacies.map(p=>[p.id,p]));
   if(members.length){
     const label=document.createElement('label');label.className='srow shift-form-field';
     const caption=document.createElement('span');caption.className='k';caption.textContent='مسئول فنی';
@@ -111,6 +117,19 @@ export function mountRecurringPlans(root, config) {
     for(const m of members){const option=document.createElement('option');option.value=m.id;option.textContent=m.name;select.append(option);}
     label.append(caption,select);form.querySelector('[data-plan-dates]').prepend(label);
   }
+  const pharmacyRow=el(pharmacies.length>1?'label':'div','srow shift-form-field shift-pharmacy-row');
+  pharmacyRow.append(el('span','k','داروخانه'));
+  let pharmacySelect;
+  if(pharmacies.length>1){
+    pharmacySelect=document.createElement('select');pharmacySelect.name='pharmacy';pharmacySelect.required=true;
+    for(const pharmacy of pharmacies){
+      const option=document.createElement('option');option.value=pharmacy.id;option.textContent=pharmacy.name;pharmacySelect.append(option);
+    }
+    if(pharmacyById.has(pharmacyId))pharmacySelect.value=pharmacyId;
+    pharmacyRow.append(pharmacySelect);
+  }else pharmacyRow.append(el('b','v',pharmacies[0].name));
+  form.querySelector('[data-plan-dates]').prepend(pharmacyRow);
+  const selectedPharmacy=()=>pharmacySelect?pharmacyById.get(pharmacySelect.value):pharmacies[0];
   const canCreate=!!pharmacistId||members.length>0;
   form.hidden=!canCreate||!!config.openForm;newButton.hidden=!canCreate;root.querySelector('[data-no-member]').hidden=canCreate;
   newButton.addEventListener('click',()=>{if(busy)return;if(config.openForm)config.openForm('ثبت شیفت ثابت',form);else form.hidden=!form.hidden;activeModal=form;});
@@ -158,13 +177,14 @@ export function mountRecurringPlans(root, config) {
   }
   function readDraft() {
     const fields = new FormData(form);
+    const pharmacy=selectedPharmacy();
     const fromDate=fields.has('limit_range')?fields.get('from'):from;
     const person=fields.get('person')||pharmacistId;
-    const raw=normalizeRate(fields.get('rate'));const rate=config.agreementRate?config.agreementRate(person,fromDate):(raw===''?0:config.toRials?.(raw)??Number(raw));
+    const raw=normalizeRate(fields.get('rate'));const rate=pharmacy?.agreementRate?pharmacy.agreementRate(person,fromDate):(raw===''?0:config.toRials?.(raw)??Number(raw));
     return {
       from: fromDate,
       through: fields.has('limit_range')?fields.get('through'):null,
-      rate,person,
+      rate,person,pharmacyId:pharmacy?.id,
       rules: fields.getAll('weekday').map(value => {
         const row=fields.has('separate_hours')?dayHours.querySelector('[data-day="'+value+'"]'):null;
         const start=row?.querySelector('[data-start]').value??fields.get('start'),end=row?.querySelector('[data-end]').value??fields.get('end');
@@ -180,6 +200,7 @@ export function mountRecurringPlans(root, config) {
     form.querySelector('[data-range-note]').hidden=limited;
     syncDayHours();
     const draft = readDraft();
+    const pharmacy=selectedPharmacy();
     form.querySelector('[data-day-count]').textContent=digits.format(draft.rules.length)+' روز انتخاب شده';
     form.querySelector('[data-select-days]').textContent=draft.rules.length===7?'لغو انتخاب همه':'انتخاب همه';
     try {
@@ -188,10 +209,8 @@ export function mountRecurringPlans(root, config) {
         rules: draft.rules.map(rule => ({...rule, id: String(rule.weekday), endDayOffset: rule.offset})),
       });
     } catch {}
-    if(config.agreementRate){
-      const rate=draft.rate;
-      form.elements.rate.value=rate?digits.format(config.fromMoney?.(rate)??rate):'';form.elements.rate.readOnly=true;draft.rate=rate;
-    }
+    form.elements.rate.readOnly=!!pharmacy?.agreementRate;
+    if(pharmacy?.agreementRate)form.elements.rate.value=draft.rate?digits.format(config.fromMoney?.(draft.rate)??draft.rate):'';
     const minutes=value=>{const [h,m]=value.split(':').map(Number);return h*60+m;};
     const duration=(start,end)=>start&&end&&start!==end?(minutes(end)-minutes(start)+1440)%1440:0;
     const describe=(start,end)=>{const d=duration(start,end);return d?'مدت هر شیفت: '+digits.format(Math.floor(d/60))+' ساعت'+(d%60?' و '+digits.format(d%60)+' دقیقه':'')+(end<start?' · پایان در روز بعد':''):'ساعت شروع و پایان باید متفاوت باشند.';};
@@ -201,9 +220,12 @@ export function mountRecurringPlans(root, config) {
     for(const row of dayHours.children){const start=row.querySelector('[data-start]').value,end=row.querySelector('[data-end]').value;const finalButton=row.querySelector('[data-end]').parentElement.querySelector('button');if(finalButton){finalButton.title=describe(start,end);finalButton.classList.toggle('planning-next-day',end<start);}}
     const ratePreview=form.querySelector('[data-rate-preview]');ratePreview.hidden=!(draft.rate>0);ratePreview.textContent=draft.rate>0?'نرخ قابل ثبت: '+money(draft.rate)+' در ساعت':'';
     const count = draft.rules.every(r=>duration(r.start,r.end)>0)?occurrences.length:0;
-    form.querySelector('[data-hours-warning]').hidden = !occurrences.some(o => config.outsideHours?.(o.date, o.start, o.end));
+    form.querySelector('[data-hours-warning]').hidden = !occurrences.some(o => pharmacy?.outsideHours?.(o.date, o.start, o.end));
+    form.querySelector('[data-conflict-warning]').hidden = !config.draftConflicts?.(draft.pharmacyId,draft.person,occurrences);
     form.querySelector('[data-preview]').textContent = count ? (draft.through==null?`${digits.format(count)} نوبت در هفته · بدون تاریخ پایان`:`${digits.format(count)} نوبت`) : 'ساعت، بازه و روزهای هفته را بررسی کنید.';
-    submit.disabled = busy || !count || !Number.isSafeInteger(draft.rate) || draft.rate < 1 || !form.checkValidity();
+    submit.textContent=pharmacy?`ارسال برنامه برای «${pharmacy.name}»`:'ارسال برنامه';
+    if(pharmacySelect)pharmacySelect.disabled=busy;
+    submit.disabled = busy || !pharmacy || !count || !Number.isSafeInteger(draft.rate) || draft.rate < 1 || !form.checkValidity();
   }
 
   function item(text,empty=false) {
@@ -635,21 +657,24 @@ export function mountRecurringPlans(root, config) {
   form.querySelector('[data-select-days]').addEventListener('click',()=>{const days=[...form.querySelectorAll('input[name=weekday]')],select=days.some(d=>!d.checked);days.forEach(d=>d.checked=select);updatePreview();});
   let previewQueued=false;const queuePreview=()=>{if(previewQueued)return;previewQueued=true;queueMicrotask(()=>{previewQueued=false;updatePreview();});};
   form.elements.rate.addEventListener('input',()=>{const raw=normalizeRate(form.elements.rate.value);form.elements.rate.value=raw?digits.format(Number(raw)):'';});
+  pharmacySelect?.addEventListener('change',()=>{form.elements.rate.value='';updatePreview();});
   form.addEventListener('input', queuePreview);
   form.addEventListener('change', queuePreview);
   form.addEventListener('submit', event => {
     event.preventDefault();
+    updatePreview();
     if (submit.disabled) return;
     const draft = readDraft();
+    const pharmacy=selectedPharmacy();
     const key = JSON.stringify(draft);
     if (lastDraft?.key !== key) lastDraft = {key, operation: crypto.randomUUID()};
     void run(async () => {
       await rpc('create_series', {
-        p_pharmacy: pharmacyId, p_person: draft.person, p_from: draft.from,
+        p_pharmacy: draft.pharmacyId, p_person: draft.person, p_from: draft.from,
         p_through: draft.through, p_rate: draft.rate, p_rules: draft.rules, p_operation: lastDraft.operation,
       });
       selectedDay=draft.from;month=planningMonth(selectedDay);
-      return config.mode==='personal'?'برنامه ثبت شد.':'برنامه برای پذیرش ارسال شد.';
+      return pharmacy.mode==='personal'?'برنامه ثبت شد.':'برنامه برای پذیرش ارسال شد.';
     });
   });
   root.planningRefresh=()=>run();

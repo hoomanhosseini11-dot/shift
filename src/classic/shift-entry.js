@@ -21,15 +21,21 @@ function shiftFormDate(){
  const [gy,gm,gd]=j2g(y,m,d);
  return {jalali:`${y}/${pad(m)}/${pad(d)}`,gregorian:`${gy}-${pad(gm)}-${pad(gd)}`};
 }
+function shiftFormPharmacy(){return $('#f_pharmacy')?.value||null}
+function shiftPharmacyChanged(){
+ const rate=phRate(shiftFormPharmacy(),shiftFormDate().gregorian);
+ $('#f_r').value=rate?fmtN(dvr(rate)):'';
+ fmGo(rate?'hourly':'total');
+}
 function prev(){
  const start=$('#f_s').value,end=$('#f_e').value,date=shiftFormDate().gregorian;
  const editing=S.shifts.find(s=>s.id===$('#f_edit_id')?.value);
- const locked=phLock(S.cur,date),rate=locked?editShiftRate(editing,S.cur,date):0;
+ const pharmacy=shiftFormPharmacy(),locked=phLock(pharmacy,date),rate=locked?editShiftRate(editing,pharmacy,date):0;
  $('#f_locked').hidden=!locked;
  $('#f_manual').hidden=locked;
  $('#f_hourly_rate').textContent=rate?fmt(rate)+' '+RL():(locked?'منتظر تعیین نرخ توافقی توسط مؤسس':'');
+ $('#f_hours_warning').hidden=!shiftOutsideHours(pharmacy,date,start,end);
  if(locked&&!rate){$('#pv').textContent='برای این تاریخ نرخ توافقی ثبت نشده است.';return;}
- $('#f_hours_warning').hidden=!shiftOutsideHours(S.cur,date,start,end);
  const h=hrs(start,end),mode=rate?'hourly':$('#f_m').value,r=rate||shiftManualRate($('#f_r').value,mode,editing),t=mode==='total';
  $('#pv').innerHTML=`مدت: <b>${fh(h)}</b> — ${t?'':`نرخ ساعتی: <b>${fmt(r)} ${RL()}</b> — `}مبلغ شیفت: <b>${fmt(t?r:h*r)} ${RL()}</b>`;
 }

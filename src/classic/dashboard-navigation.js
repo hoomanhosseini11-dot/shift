@@ -66,6 +66,7 @@ const firstPharmacyCard=()=>`<section class="first-pharmacy" aria-labelledby="fi
  <p class="mu">برای ثبت و پیگیری شیفت‌ها، داروخانه‌ای اضافه کنید یا با کد دعوت به داروخانه متصل شوید.</p>
  <button type="button" class="p bigp" onclick="openNewPh()">افزودن داروخانه</button>
  <div class="first-pharmacy-invite">کد دعوت دارید؟ <button type="button" onclick="openJoin()">اتصال با کد دعوت</button></div>
+ <div class="first-pharmacy-invite"><button type="button" onclick="S.pg='pf';pfGo('hlp')">راهنمای شروع سریع</button></div>
  </section>`;
 async function loadPlanningPilot(userId){
  try{
@@ -85,6 +86,16 @@ function myPlanningConflicts(slot){
  }
  return out;
 }
+function recurringDraftConflicts(pharmacy,person,occurrences){
+ if(!occurrences.length)return false;
+ const existing=[...S.shifts,...S.plan,...(S.calAll||[]),...(S.planningUpcoming||[]),...(S.planningCalendar||[])]
+  .filter(s=>s.pharmacy_id===pharmacy&&s.pharmacist_id===person&&['planned','pending','confirmed'].includes(s.status)&&!s.financial_voided&&s.shift_gdate&&s.start_time&&s.end_time)
+  .map(shiftInterval);
+ return occurrences.some(o=>{
+  const interval=shiftInterval({shift_gdate:o.date,start_time:o.start,end_time:o.end});
+  return existing.some(shift=>intervalsOverlap(interval,shift));
+ });
+}
 function planningPilotConfig(){
  const member=curM();
  if(!member||member.ended_at)return null;
@@ -95,6 +106,15 @@ function planningPilotConfig(){
  end.setUTCDate(end.getUTCDate()+30);
  return {
   from:day,through:end.toISOString().slice(0,10),pharmacyId:S.cur,sharedId,reconciliationEnabled:false,timeChanges:true,
+  pharmacyName:member.pharmacies.name,
+  creationPharmacies:pharmacist?S.ms.filter(m=>!m.ended_at&&m.pharmacies).map(m=>({
+   id:m.pharmacy_id,
+   name:m.pharmacies.name,
+   mode:m.pharmacies.owner_id?'pharmacist':'personal',
+   agreementRate:m.pharmacies.owner_id?(_person,date)=>workingRules?.rateEffectiveOn(m.membership_rate_periods,date,0)||0:null,
+   outsideHours:(date,start,end)=>shiftOutsideHours(m.pharmacy_id,date,start,end),
+  })):null,
+  draftConflicts:recurringDraftConflicts,
   outsideHours:(date,start,end)=>shiftOutsideHours(S.cur,date,start,end),
   mode:personal?'personal':pharmacist?'pharmacist':'founder',
   pharmacistId:pharmacist?S.me.id:null,
@@ -128,7 +148,7 @@ function home(){const menu=document.querySelector('.desktop-status-popover');if(
  else if(!ph&&S.ms.length)body=`<div class="card"><button type="button" class="p" onclick="S.pfp='ph';S.pg='pf';setPhTab('arch');home()">مشاهدهٔ سوابق داروخانه‌ها</button></div>`+
   (isPh?calCard([],1)+incCard():'');
  else if(!ph)body=firstPharmacyCard()+(isPh&&pg==='home'?((S.planningCalendar||[]).some(r=>r.incoming)||(S.planningUpcoming||[]).some(r=>r.incoming)||incomingShiftRows().length?'<div class="no-pharmacy-calendar">'+calCard([],true)+'</div>':''):'');
- else if(pg=='home')body=(isPh?rateNoticeCards()+homePh():homeOw());
+ else if(pg=='home')body=pendingRateCards()+(isPh?rateNoticeCards()+homePh():homeOw());
  else if(pg=='q')body=(live?'<div class="approval-actions">'+planningLinks(true)+'</div>'+queue():'')+shiftList();
  else if(pg=='sh')body=isPh?pharmacistShiftPage(live):(live?addRows():'')+shiftList();
  else if(pg=='pay')body=payCard();

@@ -58,8 +58,8 @@ async function editDatedRate(id){
  openSheet('نرخ توافقی همکاری',`<div class="gc"><label class="srow">مسئول فنی <select id="dated_rate_member">${members.map(m=>`<option value="${esc(m.id)}">${esc(names.get(m.user_id)||'مسئول فنی')}</option>`).join('')}</select></label>
  <label class="srow">تاریخ شروع <input id="dated_rate_day" type="date" min="${tehranMinute().slice(0,10)}" value="${tehranMinute().slice(0,10)}"></label>
  <label class="srow">نرخ ساعتی (${RL()}) <input id="dated_rate_value" inputmode="numeric" dir="ltr" oninput="hourlyRateInput(this)"></label><p id="dated_rate_value_preview" class="mu" aria-live="polite" style="margin:4px 12px;font-size:12px" hidden></p>
- <div id="dated_rate_history"></div><p class="mu">تغییر فقط برای این همکاری و برنامه‌های آینده است. کارکردهای ثبت‌شده حفظ می‌شوند.</p>
- <button type="button" class="p wide" onclick="saveDatedRate('${id}',this)">ثبت نرخ</button></div>`);
+ <div id="dated_rate_history"></div><p class="mu">تا تأیید مسئول فنی، نرخ فعلی حفظ می‌شود. پیشنهاد تا پایان روز شروع معتبر است و فقط روی نوبت‌های آینده اثر دارد. پیشنهاد تازه برای همان تاریخ جایگزین پیشنهاد قبلی می‌شود.</p>
+ <button type="button" class="p wide" onclick="saveDatedRate('${id}',this)">ارسال پیشنهاد نرخ</button></div>`);
  const update=()=>{const m=members.find(m=>m.id===$('#dated_rate_member').value);const rates=m?.membership_rate_periods||[],day=$('#dated_rate_day').value;const rate=workingRules?.rateEffectiveOn(rates,day,0)||0;setHourlyRateField($('#dated_rate_value'),rate);
  $('#dated_rate_history').innerHTML=[...rates].sort((a,b)=>b.effective_on.localeCompare(a.effective_on)).map(r=>`<div class="srow">${esc(rateDateLabel(r.effective_on))} <b>${fmt(Number(r.hourly_rate))} ${RL()}</b></div>`).join('');};
  $('#dated_rate_member').onchange=update;$('#dated_rate_day').onchange=update;update();
@@ -68,7 +68,7 @@ async function saveDatedRate(id,button){
  const day=$('#dated_rate_day').value,rate=hourlyRateField($('#dated_rate_value')),member=$('#dated_rate_member').value;
  if(!member||!day||!Number.isSafeInteger(rate)||rate<1||rate>1000000000000)return msg('تاریخ و نرخ معتبر وارد کنید',1);
  button.disabled=true;
- try{const r=await sb.rpc('set_membership_dated_rate',{p_membership:member,p_day:day,p_rate:rate});if(r.error)return fail(r.error);closeSheet(1);await loadMs();home();msg('نرخ توافقی همکاری ثبت شد');}catch(e){fail(e)}finally{button.disabled=false}
+ try{const r=await sb.rpc('propose_membership_rate',{p_membership:member,p_day:day,p_rate:rate});if(r.error)return fail(r.error);closeSheet(1);await loadNt();home();msg('پیشنهاد برای مسئول فنی ارسال شد');}catch(e){fail(e)}finally{button.disabled=false}
 }
 function delPh(id){askYes('حذف داروخانه','این داروخانه برای همیشه حذف شود؟ این کار برگشت ندارد.','حذف',async()=>{
  const r=await sb.rpc('delete_pharmacy',{p_pharmacy:String(id)});if(r.error)return rpcFail(r.error);await loadMs();home();msg('داروخانه حذف شد')})}

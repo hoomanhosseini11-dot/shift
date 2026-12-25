@@ -1,12 +1,13 @@
 // فارماشیفت — کش نسخه سالم و اعلان Web Push
-const VERSION='2.8.117';
+const VERSION='2.8.131';
 const SHELL='pharmashift-shell-'+VERSION;
-const shellFiles=['index.html','app.bundle.js','base.css','supabase.min.js','staging-config.js','manifest.webmanifest','icon-192.png','icon-512.png','badge-96.png','src/domain/working-hours.mjs','src/domain/google-account.mjs','src/domain/scheduling.mjs','src/features/planning-workflows.mjs','src/features/recurring-plans.mjs','src/features/planning-ui.mjs','src/features/profile-avatar.mjs','src/ui-refinement-249.css','src/ui-refinement-250.css','src/ui-refinement-251.css','src/ui-refinement-252.css'];
+const shellFiles=['index.html','terms.html','privacy.html','app.bundle.js','base.css','supabase.min.js','staging-config.js','manifest.webmanifest','icon-192.png','icon-512.png','badge-96.png','src/domain/working-hours.mjs','src/domain/google-account.mjs','src/domain/scheduling.mjs','src/features/planning-workflows.mjs','src/features/recurring-plans.mjs','src/features/planning-ui.mjs','src/features/profile-avatar.mjs','src/ui-refinement-249.css','src/ui-refinement-250.css','src/ui-refinement-251.css','src/ui-refinement-252.css'];
+const shellHashes={"index.html":"585495749e3136dc4df429d47fb98f430cf4e8113ce835b49b3577da7043ad6a","terms.html":"3bc1d46a085d97b5352c3796e7259c6aba401763b28846d0ca7c54e07bae6b4d","privacy.html":"ddd87c3e18c32e5f96c33aba4736dbf3ebdb619886d49969b9d8bbef33b62d58","app.bundle.js":"011a5de24d60121e257e1b3f9edf1ec8fcb7863d1efec8ac0098ff9a4e42de8f","base.css":"2eec4bd81e377f2dcedc52c98a0d34aa71a898f7237173e417cf3be65857e3df","supabase.min.js":"4d10099671d1fcb66222742cb1ac078e7801321c019bcfa03da2a70a4671a674","staging-config.js":"4a766e2cd63d0735bdec7719df033a2548e7563861bddc17dec1442340cf7b86","manifest.webmanifest":"f1cbe05a40288173f025a91ed169a129fc8f0f83915c2978ce6826027720bb74","icon-192.png":"2e239e8aca3a80799757f87618cbad152d65c1e0ef6732b60e034b1c20e39af6","icon-512.png":"9231ea56d8d7c79f3c546563f16d16944dffa50713d000b5a5e65c4cc1d6364e","badge-96.png":"bbdff3430167a896acbff3e2576793d1904e299bd3abbfb2f21a8f27213bed99","src/domain/working-hours.mjs":"be733630b9136d1a8050d859880d79dedf66cab3fc8f935bd34492394bba89c4","src/domain/google-account.mjs":"fc59d8f7722a37afe61375765de30103649a5db3a987b8326353f2f82f769870","src/domain/scheduling.mjs":"013854ef8a2e03b91a4d3c9d3232d6b207541b47378bb7253cc003a3e3052201","src/features/planning-workflows.mjs":"6bd78b7fcc580e08688e0726d962eb72df5e75b1fc48cc2c1364ac72e74b90ad","src/features/recurring-plans.mjs":"8809301d6ff158e7731754f35bf7e84f43e1be2dc3fd4ae1856789ca8f391df6","src/features/planning-ui.mjs":"62a32cdbd47dde27ea8664081f930dafd78623d8fd7da1c866fce12e5bdd5ff0","src/features/profile-avatar.mjs":"828a9d1d34a030f81d72fdbca578b73603390ce64a933fe324bd450131527849","src/ui-refinement-249.css":"8488fd5b5de1336596027ea7e6e7430a962b54185e593789afc1eb4bb9fc70aa","src/ui-refinement-250.css":"bcecc5d49ded735aa51af2ea2f26e6159dbe89f95a1b4eec1aa61a48ec813401","src/ui-refinement-251.css":"5147f02d3720f3e5a7c80a18f5d9e2496c001b4d49fb0d2703cf9a071a9d1a4a","src/ui-refinement-252.css":"a7d942f2f9f05de083877b740884709d52b493a03b0367d741d2ea9c5a8cbbeb"};
 const scope=new URL(self.registration.scope);
 const assetURL=p=>new URL(p,scope).href;
 function downloadURL(p){
  if(p==='index.html')return scope.href;
- if(p==='app.bundle.js')return assetURL(p)+'?v='+VERSION;
+ if(p==='app.bundle.js'||p==='supabase.min.js')return assetURL(p)+'?v='+VERSION;
  if(p==='staging-config.js')return assetURL(p)+'?v=2.8.87-prod-r2';
  return assetURL(p);
 }
@@ -14,19 +15,24 @@ async function completeDownload(url,timeout=45000){
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),timeout);
  try{
-  const response=await fetch(url,{cache:url.includes('app.bundle.js?v=')||url.endsWith('/supabase.min.js')?'default':'reload',signal:controller.signal});
+  const response=await fetch(url,{cache:'reload',signal:controller.signal});
   if(!response.ok||response.status!==200)throw Error('Shell download failed: '+response.status);
-  // Await the entire body, not just HTTP headers. An interrupted transfer cannot enter the shell.
-  const copy=response.clone();
-  await copy.arrayBuffer();
-  return response;
+  // The timeout covers the entire body, including interrupted transfers.
+  const headers=new Headers(response.headers);
+  headers.delete('content-encoding');headers.delete('content-length');
+  return new Response(await response.arrayBuffer(),{status:200,headers});
  }finally{clearTimeout(timer)}
 }
 async function validShellAsset(p,response){
  if(!response||response.status!==200)return false;
- if(p==='index.html')return (await response.clone().text()).includes("version='"+VERSION+"'");
- if(p==='app.bundle.js')return (await response.clone().text()).includes("APPV='"+VERSION+"'");
- return true;
+ const mime=(response.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase();
+ if(p.endsWith('.js')||p.endsWith('.mjs')){
+  if(!/^(application|text)\/(javascript|ecmascript|x-javascript)$/.test(mime))return false;
+ }
+ if(p.endsWith('.css')&&mime!=='text/css'||p.endsWith('.html')&&mime!=='text/html')return false;
+ const bytes=await response.clone().arrayBuffer();
+ const digest=await crypto.subtle.digest('SHA-256',bytes);
+ return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')===shellHashes[p];
 }
 function timeoutFor(p){return /^(app\.bundle|supabase\.min)\.js$/.test(p)?120000:35000}
 async function cacheAsset(cache,p){
@@ -83,6 +89,9 @@ self.addEventListener('fetch',event=>{
  const local=url.pathname.slice(scope.pathname.length);
  if(req.mode==='navigate'&&(local===''||local==='index.html')){
   event.respondWith(shellResponse('index.html'));return;
+ }
+ if(req.mode==='navigate'&&(local==='terms'||local==='privacy')){
+  event.respondWith(shellResponse(local+'.html'));return;
  }
  if(shellFiles.includes(local)){
   // Only the version-bound bundle is served from this shell.

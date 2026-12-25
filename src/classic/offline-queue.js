@@ -65,7 +65,7 @@ function readOfflineAppSnapshot(uid){
  try{const v=JSON.parse(localStorage.getItem(offlineAppKey(uid))||'null');if(!v||v.uid!==uid||v.common?.me?.id!==uid||!['owner','pharmacist'].includes(v.common.me.role)||!Number.isFinite(v.at)||v.at>Date.now()||Date.now()-v.at>offlineHistoryTTL||!Array.isArray(v.common.ms))return null;return v;}catch(_){return null;}
 }
 function saveOfflineAppSnapshot(uid){
- if(!uid||S.me?.id!==uid||S.offlineOnly||!navigator.onLine||S.offlineReadyPh!==S.cur||S.loadedPh!==S.cur||!S.upd)return false;
+ if(!uid||S.me?.id!==uid||S.termsAccess?.uid!==uid||S.termsAccess.version!==TERMS_VERSION||S.offlineOnly||!navigator.onLine||S.offlineReadyPh!==S.cur||S.loadedPh!==S.cur||!S.upd)return false;
  try{
   const old=readOfflineAppSnapshot(uid),common={me:offlineSafe(S.me),cur:S.cur,pg:['home','sh','fin','rep','q','pay'].includes(S.pg)?S.pg:'home'};
   for(const k of offlineCommonArrays)common[k]=offlineSafe(S[k]||[]);
@@ -74,7 +74,7 @@ function saveOfflineAppSnapshot(uid){
   for(const k of offlinePharmacyArrays)current[k]=offlineSafe(S[k]||[]);
   const allowed=new Set(common.ms.map(m=>m.pharmacy_id)),pharmacies={};for(const [id,v] of Object.entries(old?.pharmacies||{}))if(allowed.has(id)&&Date.now()-v.at<=offlineHistoryTTL)pharmacies[id]=v;
   if(S.cur)pharmacies[S.cur]=current;
-  const value=JSON.stringify({uid,at:S.upd.getTime(),common,current,pharmacies});
+  const value=JSON.stringify({uid,termsVersion:TERMS_VERSION,at:S.upd.getTime(),common,current,pharmacies});
   if(value.length>3500000)return false;localStorage.setItem(offlineAppKey(uid),value);return true;
  }catch(_){return false;}
 }
@@ -111,10 +111,10 @@ async function prefetchOfflinePharmacies(uid){
  }
 }
 function restoreOfflineAppSnapshot(user,pid){
- const cache=readOfflineAppSnapshot(user.id);if(!cache)return false;
+ const cache=readOfflineAppSnapshot(user.id);if(cache?.termsVersion!==TERMS_VERSION)return false;
  const c=cache.common,chosen=pid||c.cur,ph=cache.pharmacies?.[chosen]||(chosen===c.cur?cache.current:null);
  if(chosen&&(!c.ms.some(m=>m.pharmacy_id===chosen)||!ph||Date.now()-ph.at>offlineHistoryTTL))return false;
- const state={...c,cur:chosen,loadedPh:chosen,offlineReadyPh:null,offlineOnly:true,me:c.me,pg:S.pg&&['home','sh','fin','rep','q','pay'].includes(S.pg)?S.pg:c.pg,det:{},contact:{},dets:{},voidRequests:null,notifReady:false};
+ const state={...c,termsAccess:{uid:user.id,version:TERMS_VERSION},cur:chosen,loadedPh:chosen,offlineReadyPh:null,offlineOnly:true,me:c.me,pg:S.pg&&['home','sh','fin','rep','q','pay'].includes(S.pg)?S.pg:c.pg,det:{},contact:{},dets:{},voidRequests:null,notifReady:false};
  for(const k of offlinePharmacyArrays)state[k]=ph?.[k]||[];
  state.offlineProjectionData=ph?.projection||null;state.bal=ph?.bal||{};state.historyLedger=ph?.historyLedger??null;state.upd=ph?.at?new Date(ph.at):null;
  // A saved cross-pharmacy calendar must not double-count the selected pharmacy.

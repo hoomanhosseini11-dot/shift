@@ -5,6 +5,8 @@ function connectionBanner(state){
  clearTimeout(connectionTimer);
  const labels={
   offline:navigator.onLine?'به سرور وصل نشدیم. اطلاعات ذخیره‌شده را می‌بینید.':'اینترنت قطع است. شیفت‌های شخصی روی گوشی ذخیره می‌شوند.',
+  storage:'به شیفت‌های ذخیره‌شده روی گوشی دسترسی نداریم. تنظیمات ذخیره‌سازی مرورگر را بررسی کنید.',
+  reload:'شیفت ثبت شد. فهرست شیفت‌ها هنوز به‌روز نشده است.',
   syncing:'در حال ارسال شیفت‌های ذخیره‌شده…',
   success:'اطلاعات به‌روز شدند',
   pending:'شیفت ثبت‌نشده دارید. جزئیات را در بخش شیفت‌ها ببینید.',
@@ -18,15 +20,15 @@ function connectionBanner(state){
 // The connection indicator is cleared only after a verified server data load.
 function connectionDataReady(uid){
  if(S.me?.id!==uid||S.offlineOnly||!navigator.onLine||S.offlineReadyPh!==S.cur||S.loadedPh!==S.cur)return false;
- const rows=privateQueue(uid);
+ let rows;try{rows=privateQueue(uid)}catch{connectionBanner('storage');return false}
  if(rows.length)connectionBanner(privateSyncing.has(uid)?'syncing':privateQueueStatus(rows));
- else if(['offline','syncing','draft','waiting','pending'].includes(connectionState))connectionBanner('success');
+ else if(['offline','syncing','draft','waiting','pending','reload','storage'].includes(connectionState))connectionBanner('success');
  return true;
 }
 function resumeConnection(){
  if(!S.me||!navigator.onLine)return;
  if(S.offlineOnly){void retryOfflineConnection();return;}
- if(['offline','draft'].includes(connectionState)){if(!uiBusy())void refreshAll(true);return;}
+ if(['offline','draft','reload'].includes(connectionState)){if(!uiBusy())void refreshAll(true);return;}
  void syncPrivateShifts();
 }
 const privateTransportAbort=value=>/\b(?:AbortError|TimeoutError)\b|fetch is aborted|failed to fetch|load failed|networkerror/i.test(String(value||''));
@@ -34,7 +36,7 @@ const privateNeedsReview=row=>row.state==='conflict'||(row.state==='error'&&!pri
 const privateQueueStatus=rows=>rows.some(privateNeedsReview)?'pending':'waiting';
 function updatePrivateQueueNotice(uid){
  if(S.me?.id!==uid||S.offlineOnly||!navigator.onLine||!['waiting','pending'].includes(connectionState))return;
- const rows=privateQueue(uid);
+ let rows;try{rows=privateQueue(uid)}catch{connectionBanner('storage');return false}
  connectionBanner(rows.length?privateQueueStatus(rows):'');
 }
 function queuedShiftDate(value){
@@ -67,29 +69,60 @@ function privateQueueCards(){
 const privateSyncing=new Set();
 async function syncPrivateShifts(){
  const uid=S.me?.id;if(!uid||S.offlineOnly||!navigator.onLine)return;
- if(navigator.locks?.request)return navigator.locks.request('ps-private-sync:'+uid,{ifAvailable:true},lock=>lock&&S.me?.id===uid?runPrivateSync():undefined);
+ if(navigator.locks?.request)return navigator.locks.request('ps-private-sync:'+uid,{ifAvailable:true},lock=>lock&&S.me?.id===uid?runPrivateSync():undefined).catch(()=>{if(S.me?.id===uid)connectionBanner('storage')});
  return runPrivateSync();
+}
+function temporarySyncError(error,status){
+ const code=String(error?.code||'');
+ if([0,401,408,425,429].includes(status)||status>=500)return true;
+ if(['20','23','57014','PGRST000','PGRST001','PGRST002','PGRST003','PGRST301','PGRST303','40001','40P01','53300','57P01'].includes(code))return true;
+ if(error?.name==='AbortError'||error?.name==='TimeoutError')return true;
+ return !code&&!status||privateTransportAbort(error?.message);
 }
 async function runPrivateSync(){
  const uid=S.me?.id;if(!uid||S.offlineOnly||!navigator.onLine||privateSyncing.has(uid))return;
- privateSyncing.add(uid);let changed=false,saved=false;
- const pending=privateQueue(uid).some(r=>r.state==='waiting'||(r.state==='error'&&privateTransportAbort(r.reason)));if(pending)connectionBanner('syncing');
+ privateSyncing.add(uid);
+ let changed=false,saved=false,pending=false,storageError=false,reloaded=false;
+ const active=()=>S.me?.id===uid&&!S.offlineOnly&&navigator.onLine;
  try{
-  for(const row of privateQueue(uid)){
-   if(S.me?.id!==uid||(row.state!=='waiting'&&!(row.state==='error'&&privateTransportAbort(row.reason)))||!navigator.onLine)continue;
+  const rows=privateQueue(uid).filter(r=>r.state==='waiting'||(r.state==='error'&&privateTransportAbort(r.reason)));
+  pending=rows.length>0;
+  if(pending)connectionBanner('syncing');
+  for(const row of rows){
+   if(!active())break;
    if(!localStorage.getItem(row.key))continue;
    if(row.state==='error'){localStorage.setItem(row.key,JSON.stringify({...row,state:'waiting',reason:null}));changed=true;}
-   const {data,error}=await sb.rpc('phase1_sync_private_shift',{p_operation:row.id,p_draft:row.draft}).abortSignal(AbortSignal.timeout(15000));
-   if(S.me?.id!==uid)return;
+   let result;
+   try{
+    result=await sb.rpc('phase1_sync_private_shift',{p_operation:row.id,p_draft:row.draft}).abortSignal(AbortSignal.timeout(15000));
+   }catch{break} // Outcome uncertain. Keep the same operation ID for the next attempt.
+   if(!active())break;
    if(!localStorage.getItem(row.key))continue;
-   if(error){if(!navigator.onLine||privateTransportAbort(error.message)||!error.code||['57014','PGRST000','PGRST001','PGRST002','PGRST003','PGRST301','40001','40P01','53300','57P01'].includes(error.code))break;
-    localStorage.setItem(row.key,JSON.stringify({...row,state:'error',reason:error.message}));changed=true;continue;}
+   const {data,error,status}=result;
+   if(error){
+    if(temporarySyncError(error,status))break;
+    localStorage.setItem(row.key,JSON.stringify({...row,state:'error',reason:error.code||'not_saved'}));changed=true;continue;
+   }
    if(data?.status==='saved'){localStorage.removeItem(row.key);changed=saved=true;}
    else if(data?.status==='conflict'){localStorage.setItem(row.key,JSON.stringify({...row,state:'conflict',reason:data.reason,server:data.server_shift||null}));changed=true;}
+   else break;
   }
-  if(saved&&S.me?.id===uid)await loadShifts();
- }catch(_){/* Uncertain transport outcome: keep operation for retry. */}
- finally{privateSyncing.delete(uid);if(S.me?.id===uid){if(!navigator.onLine||S.offlineOnly){if(S.offlineOnly||offlineEventTimer===undefined)connectionBanner('offline');}else if(pending){const left=privateQueue(uid);connectionBanner(left.length?(privateQueueStatus(left)):saved?'success':'');}if(changed&&!uiBusy())home();}}
+  if(saved&&active()){
+   try{await loadShifts();reloaded=S.offlineReadyPh===S.cur&&S.loadedPh===S.cur;}catch{/* Keep the saved confirmation separate from read-back. */}
+  }
+ }catch{storageError=true}
+ finally{
+  privateSyncing.delete(uid);
+  if(S.me?.id===uid){
+   if(!active()){if(S.offlineOnly||offlineEventTimer===undefined)connectionBanner('offline');}
+   else if(storageError)connectionBanner('storage');
+   else if(pending||connectionState==='storage'){
+    try{const left=privateQueue(uid);connectionBanner(left.length?privateQueueStatus(left):saved?(reloaded?'success':'reload'):'');}
+    catch{connectionBanner('storage')}
+   }
+   if(changed&&!uiBusy())home();
+  }
+ }
 }
 function retryPrivateShift(id){if(offlineFormDirty)return msg('ابتدا شیفت در حال ورود را ذخیره کنید.',1);if(privateSyncing.has(S.me?.id))return msg('همگام‌سازی در حال انجام است',1);const row=privateQueue().find(r=>r.id===id);if(!row)return;localStorage.setItem(row.key,JSON.stringify({...row,state:'waiting',reason:null,server:null}));home();void syncPrivateShifts();}
 function discardPrivateShift(id){

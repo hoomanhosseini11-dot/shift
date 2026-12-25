@@ -108,7 +108,14 @@ function openFixedShift(){S.openFixed=true;goPg('pln');}
 const addRows=()=>{const settle=stRow();return `<div class="ph-shift-actions"><div class="gc np ph-shift-register">${fixedRegisterRow()}<div class="srow tap add" onclick="openShift()"><span class="plus">+</span><b>ثبت شیفت</b></div><div class="srow tap add" onclick="openImp()"><span class="plus">+</span><b>ثبت گروهی شیفت‌ها</b></div></div>`+planningLinks(false)+'</div>'+(settle?'<div class="gc np">'+settle+'</div>':'')};
 function openImp(){openSheet('ثبت گروهی شیفت‌ها',impCard())}
 function openShift(editing=null){if((S.offlineOnly||!navigator.onLine)&&(editing||!offlinePrivateAuthoring()))return msg('در حالت آفلاین فقط ثبت شیفت شخصی امکان‌پذیر است.',1);const[y,mo,d]=editing?editing.shift_date.split('/').map(Number):tj(TEHRAN),ys=[];for(let i=1403;i<=1412;i++)ys.push([i,i]);
- const hr=phRate(S.cur);
+ const active=S.ms.filter(m=>!m.ended_at);
+ const pharmacies=S.offlineOnly||!navigator.onLine?active.filter(m=>!m.pharmacies.owner_id):active;
+ const pharmacy=editing?.pharmacy_id||(pharmacies.some(m=>m.pharmacy_id===S.cur)?S.cur:pharmacies[0]?.pharmacy_id);
+ if(!pharmacy)return msg('داروخانهٔ فعالی برای ثبت شیفت وجود ندارد.',1);
+ const pharmacyRow=!editing&&pharmacies.length>1
+  ?`<label class="srow shift-pharmacy-row"><span class="k">داروخانه</span><select id="f_pharmacy" onchange="shiftPharmacyChanged()">${opt(pharmacies.map(m=>[m.pharmacy_id,m.pharmacies.name]),pharmacy)}</select></label>`
+  :`<div class="srow shift-pharmacy-row"><span class="k">داروخانه</span><b class="v">${esc(phNm(pharmacy))}</b><input type="hidden" id="f_pharmacy" value="${esc(pharmacy)}"></div>`;
+ const hr=phRate(pharmacy);
  const amtBlk=`<div id="f_locked" hidden><div class="gc"><div class="srow"><span class="k">نرخ ساعتی داروخانه برای این تاریخ</span><b id="f_hourly_rate"></b></div></div></div>
  <div id="f_manual"><div class="gc"><div class="srow sg">${segHtml('seg_fm',[['total','مبلغ کل شیفت'],['hourly','نرخ هر ساعت']],hr?'hourly':'total','fmGo')}</div>
  <div class="srow"><span class="k">مبلغ (${RL()})</span><input id="f_r" inputmode="numeric" dir="ltr" oninput="this.value=this.value?fmtN(num(this.value)):'';prev()"></div></div></div>`;
@@ -117,7 +124,7 @@ function openShift(editing=null){if((S.offlineOnly||!navigator.onLine)&&(editing
  <select id="f_m" hidden><option value="total">total</option><option value="hourly">hourly</option></select>
  <div id="f_d" hidden><select>${opt(ys,y)}</select><select>${opt(MN.map((n,i)=>[i+1,n]),mo)}</select><select>${opt([...Array(31)].map((_,i)=>[i+1,i+1]),d)}</select></div>
  <input type="hidden" id="f_s" value="16:00"><input type="hidden" id="f_e" value="00:00">
- <div class="gc">${editing?`<div class="srow"><span class="k">دلیل رد</span><b>${esc(editing.reject_reason||'—')}</b></div>`:`<div class="srow sg">${segHtml('seg_fk',[['done','شیفت انجام‌شده'],['plan','برنامهٔ شیفت آینده']],'done','fkGo')}</div>`}
+ <div class="gc">${pharmacyRow}${editing?`<div class="srow"><span class="k">دلیل رد</span><b>${esc(editing.reject_reason||'—')}</b></div>`:`<div class="srow sg">${segHtml('seg_fk',[['done','شیفت انجام‌شده'],['plan','برنامهٔ شیفت آینده']],'done','fkGo')}</div>`}
   <div class="srow tap" onclick="pickDate()"><span class="k">تاریخ</span><b class="v" id="v_d" style="direction:rtl">${fdg(d)} ${MN[mo-1]} ${fdg(y)}</b></div></div>
  <div class="gc"><div class="srow tap" onclick="pickTime('f_s')"><span class="k">ساعت شروع</span><b class="v" id="v_f_s">16:00</b></div>
   <div class="srow tap" onclick="pickTime('f_e')"><span class="k">ساعت پایان</span><b class="v" id="v_f_e">00:00</b></div></div>
@@ -132,7 +139,8 @@ function openShift(editing=null){if((S.offlineOnly||!navigator.onLine)&&(editing
   $('#f_r').value=fmtN(dvr($('#f_m').value==='total'?editing.amount:editing.rate));
   $('#f_n').value=editing.note||'';
   if(editing.substitute_name){$('#t_sub').classList.add('on');$('#x_sub').classList.add('on');$('#f_o').value=editing.substitute_name}
- }else if(hr){$('#f_m').value='hourly';$('#f_r').value=fmtN(dvr(hr))}prev()}
+  prev();
+ }else shiftPharmacyChanged()}
 
 // hold & drag on any segmented switch
 (function(){let g=null;

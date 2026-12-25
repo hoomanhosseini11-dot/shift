@@ -26,13 +26,62 @@ if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(SB_URL||'')||
 }
 const UDOM='users.shiftapp.app'; // ایمیل ساختگی برای حساب‌های «فقط نام کاربری»
 let offlineTransportBlocked=false;
-const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{autoRefreshToken:true,persistSession:true},global:{fetch:(...args)=>{if(!navigator.onLine||offlineTransportBlocked)return Promise.reject(new DOMException('Offline','AbortError'));return fetch(...args)}}});
+const SESSION_REFRESH_COOLDOWN_MS = 60_000;
+// Only retain a digest for the current refresh credential, never the token itself.
+const refreshCooldowns = new Map();
+function refreshLimited(){
+ return [...refreshCooldowns.values()].some(until=>until>Date.now());
+}
+async function refreshKey(input, options){
+ const body=options?.body ?? (input instanceof Request ? await input.clone().text() : '');
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body));
+ return Array.from(new Uint8Array(digest)).join('.');
+}
+async function sessionTransport(input, options){
+ if (!navigator.onLine || offlineTransportBlocked) throw new DOMException('Offline', 'AbortError');
+ const url = new URL(input instanceof Request ? input.url : input);
+ const isRefresh = url.origin === SB_URL && url.pathname === '/auth/v1/token'
+  && url.searchParams.get('grant_type') === 'refresh_token';
+ if (!isRefresh) return fetch(input, options);
+ const key=await refreshKey(input,options);
+ for(const [id,until] of refreshCooldowns)if(until<=Date.now())refreshCooldowns.delete(id);
+ if(refreshCooldowns.has(key))return new Response(null,{status:429});
+
+ const response = await fetch(input, options);
+ if (response.status === 429) {
+  const retryAfter = response.headers.get('Retry-After');
+  const delay = /^\d+$/.test(retryAfter || '') ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
+  refreshCooldowns.set(key,Date.now()+Math.max(SESSION_REFRESH_COOLDOWN_MS,delay||0));
+ }
+ return response;
+}
+const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{autoRefreshToken:true,persistSession:true},global:{fetch:sessionTransport}});
 const expiredJWT=e=>/jwt expired|token has expired|token is expired/i.test(e?.message||'');
-let sessionRefresh=null;
+let sessionRefresh = null;
+let failedSessionRefresh = null;
 async function renewSession(expectedUid){
- if(!sessionRefresh)sessionRefresh=sb.auth.refreshSession().finally(()=>{sessionRefresh=null});
- const r=await sessionRefresh;
- return !r.error&&r.data?.session?.user?.id===expectedUid;
+ if (failedSessionRefresh?.uid === expectedUid && Date.now() < failedSessionRefresh.retryAt) return false;
+ if (sessionRefresh) return sessionRefresh.uid === expectedUid && await sessionRefresh.result;
+
+ const attempt = {uid: expectedUid, result: null};
+ sessionRefresh = attempt;
+ attempt.result = (async () => {
+  try {
+   const {data, error} = await sb.auth.refreshSession();
+   if (!error && data?.session?.user?.id === expectedUid) return true;
+  } catch {
+   // Leave the original data-read error available to the caller.
+  }
+  if (sessionRefresh === attempt) {
+   failedSessionRefresh = {uid: expectedUid, retryAt: Date.now() + SESSION_REFRESH_COOLDOWN_MS};
+  }
+  return false;
+ })();
+ try {
+  return await attempt.result;
+ } finally {
+  if (sessionRefresh === attempt) sessionRefresh = null;
+ }
 }
 async function readWithSession(factory,uid){
  let r=await factory();
@@ -62,11 +111,134 @@ function msg(t,err){
 }
 window.visualViewport?.addEventListener('scroll',syncToastViewport,{passive:true});
 window.visualViewport?.addEventListener('resize',syncToastViewport,{passive:true});
-const fail=e=>msg(e?.message==='agreement_rate_required'?'ابتدا مؤسس باید نرخ توافقی همکاری را تعیین کند.':e?.message==='owner_setup_required'?'مؤسس باید نرخ پایه و ساعات کاری را تکمیل کند.':e?.message==='shared_pharmacy_overlap'?'این بازه با شیفت داروساز دیگری در همین داروخانه هم‌پوشانی دارد.':e?.message==='unsettled_or_open_work'||e?.message==='opening_balance_unsettled'?'برای پایان همکاری، ابتدا مانده بدهی و شیفت‌های تعیین‌تکلیف‌نشده را بررسی کنید.':expiredJWT(e)?'اعتبار نشست پایان یافته است. دوباره وارد شوید و وضعیت عملیات را بررسی کنید.':'عملیات انجام نشد. لطفاً دوباره تلاش کنید.',1);
+const fail=e=>msg(e?.message==='agreement_rate_required'?'ابتدا مؤسس باید نرخ توافقی همکاری را تعیین کند.':e?.message==='owner_setup_required'?'مؤسس باید نرخ پایه و ساعات کاری را تکمیل کند.':e?.message==='shared_pharmacy_overlap'?'این بازه با شیفت داروساز دیگری در همین داروخانه هم‌پوشانی دارد.':e?.message==='unsettled_or_open_work'||e?.message==='opening_balance_unsettled'?'برای پایان همکاری، ابتدا مانده بدهی و شیفت‌های تعیین‌تکلیف‌نشده را بررسی کنید.':expiredJWT(e)&&refreshLimited()?'تمدید ورود موقتاً متوقف شده است. کمی بعد دوباره تلاش کنید.':expiredJWT(e)?'اعتبار نشست پایان یافته است. دوباره وارد شوید و وضعیت عملیات را بررسی کنید.':'عملیات انجام نشد. لطفاً دوباره تلاش کنید.',1);
 
 let S={me:null,ms:[],cur:null,shifts:[],pay:[],bal:{},sub:[],ent:[],cr:[],tab:'login',wel:1};
 
 
+const SUPPORT_EMAIL='support@pharmashift.ir';
+const TERMS_VERSION='pilot-2.8.124-r1';
+const EMAIL_TERMS_KEY='ps_signup_terms';
+const TERMS_INTENT_MS=30*60*1000;
+
+const legalLinks=()=>`<nav class="legal-links" aria-label="اسناد حقوقی">
+ <a href="terms.html" target="_blank" rel="noopener">شرایط استفاده<span class="legal-sr"> (در زبانهٔ جدید)</span></a>
+ <a href="privacy.html" target="_blank" rel="noopener">حریم خصوصی<span class="legal-sr"> (در زبانهٔ جدید)</span></a>
+</nav>`;
+const publicSupportLink=()=>`<p class="mu">برای مشکل ورود، به <a dir="ltr" href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a> ایمیل بزنید.</p>`;
+const termsCheckbox=()=>`<label class="legal-accept" for="terms_accept">
+ <input id="terms_accept" type="checkbox" required>
+ <span>شرایط استفادهٔ فارماشیفت را می‌پذیرم.</span>
+</label>`;
+const googleSignupButton=()=>`<button type="button" class="gbtn" onclick="googleGo(true)">${GSVG}<span>ثبت‌نام با گوگل</span></button>`;
+
+function checkTerms(){
+ const input=$('#terms_accept');
+ if(input?.checked)return true;
+ input?.focus();
+ msg('برای ادامه، شرایط استفاده را مطالعه و پذیرش کنید.',1);
+ return false;
+}
+
+function rememberEmailTerms(email){
+ try{sessionStorage.setItem(EMAIL_TERMS_KEY,JSON.stringify({email,version:TERMS_VERSION,at:Date.now()}));}catch(_){}
+}
+function forgetEmailTerms(){
+ try{sessionStorage.removeItem(EMAIL_TERMS_KEY);}catch(_){}
+}
+function hasEmailTerms(user){
+ if(user.app_metadata?.provider!=='email'||!user.email_confirmed_at)return false;
+ try{
+  const draft=JSON.parse(sessionStorage.getItem(EMAIL_TERMS_KEY)||'null');
+  const age=Date.now()-draft?.at;
+  return draft?.version===TERMS_VERSION&&draft.email===user.email?.toLowerCase()&&age>=0&&age<=TERMS_INTENT_MS;
+ }catch(_){return false}
+}
+
+function termsRequest(name,user,signal){
+ return sb.rpc(name,{p_user_id:user.id,p_version:TERMS_VERSION}).abortSignal(profileSignal(signal));
+}
+
+async function recordTermsAcceptance(user,signal){
+ const {data,error}=await termsRequest('ps_accept_terms',user,signal);
+ if(error||!data)throw error||new Error('Missing acceptance timestamp');
+}
+
+async function ensureSignupTerms(user,intent,signal,sessionSignal,allowOffline=false){
+ let data,error;
+ try{
+  ({data,error}=await termsRequest('ps_terms_status',user,signal));
+ }catch(failure){error=failure;}
+ if(signal?.aborted)return false;
+ if(error||!['legacy','accepted','required'].includes(data)){
+  if(allowOffline&&isTransportFailure(error)&&openOfflinePrivateMode(user))return false;
+  showTermsUnavailable(user,sessionSignal||signal);
+  return false;
+ }
+ if(data==='required'){
+  clearOfflineHistory(user.id);
+  S.termsAccess=null;
+  if(S.me?.id===user.id){
+   rtStop();
+   clearProfileAvatar();
+   offlineBootUser=null;
+   offlineFormDirty=false;
+   offlineTransportBlocked=false;
+   connectionBanner('');
+   S={me:null,ms:[],cur:null,shifts:[],pay:[],bal:{},sub:[],ent:[],cr:[],tab:'login',wel:0};
+  }
+  if((intent?.kind==='signup'&&intent.termsVersion===TERMS_VERSION)||hasEmailTerms(user)){
+   try{await recordTermsAcceptance(user,signal);}catch(_){
+    if(!signal?.aborted)showTermsOnboarding(user,sessionSignal||signal,'ثبت پذیرش انجام نشد. دوباره تلاش کنید.');
+    return false;
+   }
+   if(signal?.aborted)return false;
+  }else{
+   showTermsOnboarding(user,sessionSignal||signal);
+   return false;
+  }
+ }
+ forgetEmailTerms();
+ S.termsAccess={uid:user.id,version:TERMS_VERSION};
+ return true;
+}
+
+function showTermsUnavailable(user,signal){
+ finHide();
+ $('#app').innerHTML=`<main class="ob"><h1>بررسی دسترسی حساب</h1>
+  <p role="status">وضعیت دسترسی حساب بررسی نشد. اتصال را بررسی کنید و دوباره تلاش کنید.</p>
+  ${legalLinks()}<button type="button" class="p bigp" id="terms_retry">تلاش دوباره</button>
+  <button type="button" class="bigp" onclick="logout()">خروج از حساب</button></main>`;
+ const button=$('#terms_retry');
+ button.onclick=async()=>{
+  if(button.disabled||signal?.aborted)return;
+  button.disabled=true;
+  try{await boot(user,undefined,signal);}finally{button.disabled=false;}
+ };
+}
+
+function showTermsOnboarding(user,signal,error=''){
+ finHide();
+ $('#app').innerHTML=`<main class="ob"><h1>شرایط استفاده</h1>
+  <p>پیش از تکمیل حساب، شرایط استفاده و حریم خصوصی را مطالعه کنید.</p>
+  ${legalLinks()}${termsCheckbox()}
+  <p id="terms_status" role="status">${error}</p>
+  <button type="button" class="p bigp" id="terms_save">ثبت پذیرش و ادامه</button>
+  <button type="button" class="bigp" onclick="logout()">خروج از حساب</button></main>`;
+ const button=$('#terms_save');
+ button.onclick=async()=>{
+  if(button.disabled||signal?.aborted||!checkTerms())return;
+  button.disabled=true;
+  try{
+   await recordTermsAcceptance(user,signal);
+   if(signal?.aborted)return;
+   forgetEmailTerms();
+   await boot(user,undefined,signal);
+  }catch(_){
+   if(!signal?.aborted&&$('#terms_save')===button)$('#terms_status').textContent='ثبت یا بررسی پذیرش انجام نشد. دوباره تلاش کنید.';
+  }finally{button.disabled=false;}
+ };
+}
 let signupEmail='',signupBusy=false,signupSent=0,signupAttempts=0,signupTimer;
 function signupConfirmation(email){
  SU.p='';S.newAcc=0;signupEmail=email;signupSent=Date.now();signupAttempts=0;signupCodeView();
@@ -99,10 +271,11 @@ function authView(){if(S.wel)return welView();const su=S.tab=='signup';
  ${segHtml('seg_au',[['login','ورود'],['signup','ثبت‌نام']],su?'signup':'login','auGo')}
  <select id="a_r" hidden><option value="pharmacist">مسئول فنی</option><option value="owner">مؤسس</option></select>
  <div class="cw au-r ${su?'open':''}" id="au_r"><div>${segHtml('seg_ar',[['pharmacist','مسئول فنی'],['owner','مؤسس']],'pharmacist','arGo')}</div></div>
- <div class="gc"><div class="cw ${su?'open':''}" id="au_n"><div><div class="srow"><span class="k">نام و نام خانوادگی</span><input id="a_n"></div></div></div>
-  <div class="srow"><span class="k">${su?'ایمیل':'ایمیل یا نام کاربری'}</span><input id="a_u" dir="ltr" autocapitalize="none" autocomplete="username"></div>
-  <div class="srow"><span class="k">رمز عبور</span><input id="a_p" type="password" dir="ltr" autocomplete="${su?'new-password':'current-password'}" onkeydown="if(event.key=='Enter')authGo()"><button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+ <div class="gc"><div class="cw ${su?'open':''}" id="au_n"><div><div class="srow"><label class="k" for="a_n">نام و نام خانوادگی</label><input id="a_n"></div></div></div>
+  <div class="srow"><label class="k" for="a_u">${su?'ایمیل':'ایمیل یا نام کاربری'}</label><input id="a_u" dir="ltr" autocapitalize="none" autocomplete="username"></div>
+  <div class="srow"><label class="k" for="a_p">رمز عبور</label><input id="a_p" type="password" dir="ltr" autocomplete="${su?'new-password':'current-password'}" onkeydown="if(event.key=='Enter')authGo()"><button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
  <div class="cw ${su?'open':''}" id="au_h"><div><p class="mu hint">ایمیل معتبر برای تأیید و بازیابی حساب لازم است.<br>رمز عبور: حداقل ۸ کاراکتر<br>نام کاربری را پس از تأیید ایمیل تعیین کنید.</p></div></div>
+ ${legalLinks()}${publicSupportLink()}${su?termsCheckbox():''}
  <button class="p bigp" id="au_b"${su?'':' data-nobusy="1"'} onclick="authGo()">${su?'ساخت حساب':'ورود'}</button>
  <div class="au-or"><span>یا</span></div><button type="button" class="gbtn" onclick="googleGo()"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.2 5.5-4.7 7.2l7.6 5.9c4.4-4.1 6.9-10.1 6.9-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg><span>ادامه با گوگل</span></button>
  <div class="cw ${su?'':'open'}" id="au_f"><div><p style="text-align:center;margin-top:14px"><a href="#" onclick="forgot();return false">رمز را فراموش کرده‌اید؟</a></p></div></div></div>`;syncLoginButton()}
@@ -146,7 +319,7 @@ async function verifyRecoveryCode(){
 }
 let REC=/type=recovery/.test(location.hash);
 function recView(){$('#app').innerHTML=`<div class="ob"><div class="logo br">${LOGO}</div><h1>رمز جدید</h1><p class="mu">یک رمز جدید برای حساب خود انتخاب کنید.</p>
- <div class="gc"><div class="srow"><span class="k">رمز جدید</span><input id="n_p" type="password" dir="ltr" autocomplete="new-password"><button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+ <div class="gc"><div class="srow"><label class="k" for="n_p">رمز جدید</label><input id="n_p" type="password" dir="ltr" autocomplete="new-password"><button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
  <button class="p bigp" onclick="setPw()">ذخیره رمز</button></div>`}
 async function setPw(){const v=$('#n_p').value;if(v.length<8)return msg('رمز حداقل ۸ کاراکتر باشد',1);
  const{data,error}=await sb.auth.updateUser({password:v});if(error)return fail(error);
@@ -177,7 +350,7 @@ async function doLogin(){
    response=await sb.auth.setSession({access_token:tokens.access_token,refresh_token:tokens.refresh_token});
   }else response=await sb.auth.signInWithPassword({email:toEmail(raw),password});
   const {data,error}=response;
-  if(error){msg('ایمیل/نام کاربری یا رمز اشتباه است',1);return}
+  if(error){msg(error.status===429?'تعداد تلاش‌ها زیاد است. کمی بعد دوباره امتحان کنید.':(!error.status||error.status>=500)?'ارتباط با سرور برقرار نشد. دوباره تلاش کنید.':'ایمیل/نام کاربری یا رمز اشتباه است',1);return}
   signedIn=!!data?.session;
   if(!signedIn)msg('ورود کامل نشد. دوباره تلاش کنید.',1)
  }catch(_){msg('ارتباط با سرور برقرار نشد. دوباره تلاش کنید.',1)}
@@ -195,35 +368,38 @@ function signupAcquisition(){
 async function doSignup(){const raw=fa($('#a_u').value).trim().toLowerCase(),name=$('#a_n').value.trim(),pw=$('#a_p').value,isE=raw.includes('@');
  if(!name)return msg('نام را وارد کنید',1);if(pw.length<8)return msg('رمز حداقل ۸ کاراکتر باشد',1);
  if(!validSignupEmail(raw))return msg('برای ساخت حساب فعلاً ایمیل معتبر لازم است؛ نام کاربری پس از تأیید تعیین می‌شود.',1);
+ if(!checkTerms())return;
+ rememberEmailTerms(raw);
  S.newAcc=1;const{data,error}=await sb.auth.signUp({email:raw,password:pw,options:{data:{full_name:name,role:$('#a_r').value,username:isE?'':raw,...signupAcquisition()}}});
- if(error){S.newAcc=0;return msg(signupError(error),1)}if(!data.session){S.newAcc=0;return signupConfirmation(raw)}}
+ if(error){forgetEmailTerms();S.newAcc=0;return msg(signupError(error),1)}if(!data.session){S.newAcc=0;return signupConfirmation(raw)}}
 
 // ---------- خوش‌آمد و ثبت‌نام مرحله‌ای ----------
 const GSVG='<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.2 5.5-4.7 7.2l7.6 5.9c4.4-4.1 6.9-10.1 6.9-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>';
-function welView(){$('#app').innerHTML=`<div class="wl"><div class="wl-m"><div class="logo br">${LOGO}</div><h1>${APP}</h1><p class="wl-t">شیفت‌هات منظم،<br><b>حساب‌وکتابت شفاف.</b></p></div><div class="wl-b"><div class="wl-r"><button class="p bigp" onclick="startSU()">ثبت‌نام</button><button class="bigp wl-s" onclick="S.wel=0;S.tab='login';authView()">ورود</button></div><button type="button" class="gbtn" onclick="googleGo()">${GSVG}<span>ادامه با گوگل</span></button></div></div>`}
+function welView(){$('#app').innerHTML=`<div class="wl"><div class="wl-m"><div class="logo br">${LOGO}</div><h1>${APP}</h1><p class="wl-t">فضای کاری دیجیتال مسئولین فنی و مؤسسان داروخانه؛ <b>از برنامه‌ریزی شیفت تا تسویه‌حساب.</b></p></div><div class="wl-b"><div class="wl-r"><button class="p bigp" onclick="startSU()">ثبت‌نام</button><button class="bigp wl-s" onclick="S.wel=0;S.tab='login';authView()">ورود</button></div><button type="button" class="gbtn" onclick="googleGo()">${GSVG}<span>ادامه با گوگل</span></button>${legalLinks()}${publicSupportLink()}</div></div>`}
 let SU={st:0,role:'pharmacist',name:'',first:'',last:'',prov:'',phone:'',u:'',p:''};const SUN=3;
 const nPh=v=>{v=fa(v).replace(/\D/g,'');if(v.startsWith('0098'))v=v.slice(4);else if(v.startsWith('98'))v=v.slice(2);if(v[0]!='0')v='0'+v;return/^09\d{9}$/.test(v)?v:''};
 function startSU(){S.wel=0;SU={st:0,role:'pharmacist',name:'',first:'',last:'',prov:'',phone:'',u:'',p:''};suView()}
 function suSave(){[['first','su_first'],['last','su_last'],['phone','su_phone'],['u','su_u'],['p','su_p']].forEach(k=>{const e=$('#'+k[1]);if(e)SU[k[0]]=e.value})}
 function suProv(){suSave();srchSheet('انتخاب استان',Object.keys(IRC),v=>{SU.prov=v;$('#su_pv').textContent=v})}
-const PROVROW=()=>`<div class="srow tap" onclick="suProv()"><span class="k">استان</span><b class="v" id="su_pv" style="direction:rtl">${esc(SU.prov||'انتخاب')}</b></div><div class="srow"><span class="k">شماره همراه</span><input id="su_phone" dir="ltr" inputmode="tel" placeholder="09123456789" value="${esc(SU.phone)}"></div>`;
+const PROVROW=()=>`<div class="srow tap" onclick="suProv()"><label class="k" for="su_phone">استان</span><b class="v" id="su_pv" style="direction:rtl">${esc(SU.prov||'انتخاب')}</b></div><div class="srow"><span class="k">شماره همراه</label><input id="su_phone" dir="ltr" inputmode="tel" placeholder="09123456789" value="${esc(SU.phone)}"></div>`;
 function suView(){const i=SU.st;let t,s,h;
  if(i==0){t='نقش خود را انتخاب کنید.';s='فارماشیفت را متناسب با فعالیت حرفه‌ای خود تجربه کنید.';h=[['pharmacist','مسئول فنی','شیفت‌هایم را ثبت و پیگیری می‌کنم'],['owner','مؤسس','داروخانه دارم و شیفت‌ها را تأیید می‌کنم']].map(o=>`<div class="opt ${SU.role==o[0]?'on':''}" onclick="SU.role='${o[0]}';suView()"><div><b>${o[1]}</b><span>${o[2]}</span></div><i></i></div>`).join('')}
  else if(i==1){t='مشخصات شما';s='برای ورود و اطلاع‌رسانی استفاده می‌شود و برای دیگران نمایش داده نمی‌شود.';h=`<div class="gc"><div class="srow"><label class="k" for="su_first">نام</label><input id="su_first" autocomplete="given-name" value="${esc(SU.first)}"></div><div class="srow"><label class="k" for="su_last">نام خانوادگی</label><input id="su_last" autocomplete="family-name" value="${esc(SU.last)}"></div>${PROVROW()}</div>`}
- else{t='اطلاعات ورود';s='با اینها وارد برنامه می‌شوید.';h=`<div class="gc"><div class="srow"><span class="k">ایمیل</span><input id="su_u" type="email" dir="ltr" autocapitalize="none" autocomplete="email" value="${esc(SU.u)}"></div><div class="srow"><span class="k">رمز عبور</span><input id="su_p" type="password" dir="ltr" autocomplete="new-password" onkeydown="if(event.key=='Enter')suNext()">${EYE}</div></div><p class="mu hint">ایمیل معتبر برای تأیید و بازیابی حساب لازم است.<br>رمز عبور: حداقل ۸ کاراکتر<br>نام کاربری را پس از تأیید ایمیل تعیین کنید.</p>`}
- $('#app').innerHTML=`<div class="ob su"><div class="su-t"><button type="button" class="su-bk" onclick="suBack()" aria-label="برگشت"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button><div class="su-bar"><b style="width:${(i+1)/SUN*100}%"></b></div><span class="su-n">${i+1}/${SUN}</span></div><h1>${t}</h1><p class="mu">${s}</p>${h}<button class="p bigp" style="margin-top:6px" onclick="suNext()">${i==SUN-1?'ساخت حساب':'ادامه'}</button></div>`;if(i===SUN-1&&SU.p)$('#su_p').value=SU.p;}
+ else{t='اطلاعات ورود';s='با اینها وارد برنامه می‌شوید.';h=`<div class="gc"><div class="srow"><label class="k" for="su_u">ایمیل</label><input id="su_u" type="email" dir="ltr" autocapitalize="none" autocomplete="email" value="${esc(SU.u)}"></div><div class="srow"><label class="k" for="su_p">رمز عبور</label><input id="su_p" type="password" dir="ltr" autocomplete="new-password" onkeydown="if(event.key=='Enter')suNext()">${EYE}</div></div><p class="mu hint">ایمیل معتبر برای تأیید و بازیابی حساب لازم است.<br>رمز عبور: حداقل ۸ کاراکتر<br>نام کاربری را پس از تأیید ایمیل تعیین کنید.</p>`}
+ $('#app').innerHTML=`<div class="ob su"><div class="su-t"><button type="button" class="su-bk" onclick="suBack()" aria-label="برگشت"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button><div class="su-bar"><b style="width:${(i+1)/SUN*100}%"></b></div><span class="su-n">${i+1}/${SUN}</span></div><h1>${t}</h1><p class="mu">${s}</p>${h}${legalLinks()}${i===SUN-1?termsCheckbox():''}<button class="p bigp" style="margin-top:6px" onclick="suNext()">${i==SUN-1?'ساخت حساب':'ادامه'}</button>${i===SUN-1?googleSignupButton():''}</div>`;if(i===SUN-1&&SU.p)$('#su_p').value=SU.p;}
 function suBack(){suSave();if(SU.st==0){S.wel=1;return authView()}SU.st--;suView()}
 const pfa=s=>String(s).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/\s+/g,' ').trim();
 const persianNamePart=s=>s.split(' ').every(word=>/^[\u0621-\u063A\u0641-\u064A\u067E\u0686\u0698\u06A9\u06AF\u06CC]+(?:\u200c[\u0621-\u063A\u0641-\u064A\u067E\u0686\u0698\u06A9\u06AF\u06CC]+)*$/.test(word));
 const pOk=s=>/^[\u0621-\u063A\u0641-\u064A\u067E\u0686\u0698\u06A9\u06AF\u06CC\u200c]+( [\u0621-\u063A\u0641-\u064A\u067E\u0686\u0698\u06A9\u06AF\u06CC\u200c]+)+$/.test(s),PNM='نام و نام خانوادگی را فارسی و کامل بنویسید';
-async function phoneOk(ph){const r=await sb.rpc('phone_free',{p_phone:ph});if(!r.error&&r.data===false){msg('این شماره قبلاً ثبت شده است',1);return false}return true}
 async function suNext(){suSave();const i=SU.st;
- if(i==1){SU.first=pfa(SU.first);SU.last=pfa(SU.last);SU.name=SU.first+" "+SU.last;if(!persianNamePart(SU.first)||!persianNamePart(SU.last)||!pOk(SU.name))return msg(PNM,1);if(!SU.prov)return msg('استان را انتخاب کنید',1);const ph=nPh(SU.phone);if(!ph)return msg('شماره همراه معتبر نیست (مثل ۰۹۱۲۳۴۵۶۷۸۹)',1);SU.phone=ph;if(!await phoneOk(ph))return}
+ if(i==1){SU.first=pfa(SU.first);SU.last=pfa(SU.last);SU.name=SU.first+" "+SU.last;if(!persianNamePart(SU.first)||!persianNamePart(SU.last)||!pOk(SU.name))return msg(PNM,1);if(!SU.prov)return msg('استان را انتخاب کنید',1);const ph=nPh(SU.phone);if(!ph)return msg('شماره همراه معتبر نیست (مثل ۰۹۱۲۳۴۵۶۷۸۹)',1);SU.phone=ph}
  if(i<SUN-1){SU.st++;return suView()}
  const raw=fa(SU.u).trim().toLowerCase(),isE=raw.includes('@');
  if(!validSignupEmail(raw))return msg('برای ساخت حساب فعلاً ایمیل معتبر لازم است؛ نام کاربری پس از تأیید تعیین می‌شود.',1);if(SU.p.length<8)return msg('رمز حداقل ۸ کاراکتر باشد',1);
+ if(!checkTerms())return;
+ rememberEmailTerms(raw);
  finShow();S.newAcc=1;const{data,error}=await sb.auth.signUp({email:raw,password:SU.p,options:{data:{full_name:SU.name.trim(),role:SU.role,username:isE?'':raw,signup_details:{first:SU.first,last:SU.last,province:SU.prov,phone:SU.phone,role:SU.role},...signupAcquisition()}}});
- if(error){S.newAcc=0;finHide();return msg(signupError(error),1)}
+ if(error){forgetEmailTerms();S.newAcc=0;finHide();return msg(signupError(error),1)}
  if(!data.session){S.newAcc=0;finHide();return signupConfirmation(raw)}
  SU.p='';}
 function finShow(){
@@ -255,10 +431,12 @@ const googlePolicyReady=import('./src/domain/google-account.mjs');
 const GOOGLE_INTENT='ps_google_intent',GOOGLE_NEW='ps_google_new_uid';
 let googleBusy=false;
 function googleClear(){try{sessionStorage.removeItem(GOOGLE_INTENT);sessionStorage.removeItem(GOOGLE_NEW)}catch(_){}}
-async function googleGo(){
+async function googleGo(signup=false){
  if(window.pharmaShiftStaging?.googleAuthVerified!==true)return msg('ورود گوگل موقتاً در دسترس نیست. لطفاً با ایمیل وارد شوید.',1);
+ signup=signup||S.tab==='signup';
+ if(signup&&!checkTerms())return;
  if(loginPending||googleBusy)return;loginPending=true;googleBusy=true;syncLoginButton();
- try{googleClear();sessionStorage.setItem(GOOGLE_INTENT,JSON.stringify({kind:S.tab==='signup'?'signup':'login',at:Date.now()}));
+ try{googleClear();sessionStorage.setItem(GOOGLE_INTENT,JSON.stringify({kind:signup?'signup':'login',at:Date.now(),...(signup?{termsVersion:TERMS_VERSION}:{})}));
  const r=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});if(r.error){googleClear();fail(r.error);}}catch(e){googleClear();fail(e)}finally{googleBusy=false;finishLogin()}
 }
 async function linkGoogleAccount(){
@@ -314,7 +492,7 @@ async function setupGo(){
   await boot(user,signal)
  }catch(error){
   console.error(error);
-  msg('تکمیل حساب انجام نشد. دوباره تلاش کنید.',1);
+  msg(error?.code==='23505'?'این شماره قبلاً ثبت شده است.':'تکمیل حساب انجام نشد. دوباره تلاش کنید.',1);
  }finally{
   clearTimeout(timer);
   finHide()
@@ -325,7 +503,7 @@ function welcomeView(){const m=S.me,fn=(m.full_name||'').trim().split(/\s+/)[0]|
  setTimeout(go,S.finT?Math.max(0,2200-(Date.now()-S.finT)):0);S.finT=0}
 function unView(){finHide();const ok=pOk(pfa(S.me.full_name||''));$('#app').innerHTML=`<div class="ob"><div class="logo br">${LOGO}</div><h1>نام کاربری بساز</h1><p class="mu">این نام به‌جای ایمیل شما نمایش داده می‌شود.</p><div class="gc">${ok?'':'<div class="srow"><span class="k">نام و نام خانوادگی (فارسی)</span><input id="un_n" value="'+esc(S.me.full_name||'')+'"></div>'}<div class="srow"><span class="k">نام کاربری</span><input id="un_u" dir="ltr" autocapitalize="none" autocomplete="off"></div></div><p class="mu hint">حروف کوچک انگلیسی، عدد و _ (حداقل ۳ حرف)</p><button class="p bigp" onclick="unGo()">ادامه</button><p style="text-align:center;margin-top:14px"><a href="#" onclick="logout();return false">خروج</a></p></div>`}
 async function unGo(){const u=fa($('#un_u').value).trim().toLowerCase(),e=$('#un_n'),n=e?pfa(e.value):null;if(!/^[a-z0-9_]{3,30}$/.test(u))return msg('نام کاربری معتبر نیست (حروف کوچک انگلیسی، عدد و _، حداقل ۳ حرف)',1);if(e&&!pOk(n))return msg(PNM,1);const f=await sb.rpc('username_free',{p_username:u});if(!f.error&&f.data===false)return msg('این نام کاربری قبلاً گرفته شده',1);const r=await sb.rpc('set_username',{p_username:u,p_name:n});if(r.error)return fail(r.error);const us=(await sb.auth.getUser()).data.user;if(us)boot(us)}
-const logout=async()=>{googleClear();if(S.me)clearOfflineHistory(S.me.id);try{await pushOff()}catch(e){}return sb.auth.signOut()};
+const logout=async()=>{googleClear();forgetEmailTerms();if(S.me)clearOfflineHistory(S.me.id);try{await pushOff()}catch(e){}return sb.auth.signOut()};
 
 // ---------- بارگذاری داده ----------
 function profileSignal(parent){
@@ -345,30 +523,8 @@ async function boot(user,setupSignal,sessionSignal){
  const signal=setupSignal||sessionSignal;
  if(signal?.aborted)return;
  if(user.app_metadata?.ps_admin === true){await sb.auth.signOut({scope:"local"});return bootErr("برای ورود مدیریت، از صفحه اختصاصی ادمین استفاده کنید.");}
- const readProfile=async()=>{
-  try{return await readWithSession(()=>sb.from('profiles').select('*').eq('id',user.id).maybeSingle().abortSignal(profileSignal(signal)),user.id);}
-  catch(error){return {error};}
- };
  const canUseOffline=()=>!setupSignal&&!sessionStorage.getItem(GOOGLE_INTENT)&&!window.__URLERR;
- let p=await readProfile();
- if(signal?.aborted)return;
- // Give a transient profile timeout one more chance before opening cached data.
- if(navigator.onLine&&!S.offlineOnly&&canUseOffline()&&isTransportFailure(p.error))p=await readProfile();
- if(signal?.aborted)return;
- if(setupSignal&&(p.error||!p.data?.setup_done))throw p.error||new Error('Profile setup was not saved');
- if(p.error){
-  const transportFailure=isTransportFailure(p.error);
-  if(canUseOffline()&&transportFailure&&openOfflinePrivateMode(user))return;
-  if(S.offlineOnly){S.me=null;S.ms=[];S.cur=null;}
-  S.offlineOnly=false;offlineBootUser=null;
-  if(p.error.code==='42501'){
-   clearOfflineHistory(user.id);
-   return bootErr('دسترسی به پروفایل در این نشست برقرار نشد. از حساب خارج شوید و دوباره وارد شوید.');
-  }
-  if(expiredJWT(p.error))return bootErr('اعتبار نشست پایان یافته است. دوباره وارد شوید.');
-  if(transportFailure)return bootErr(navigator.onLine?'به سرور وصل نشدیم. دوباره تلاش کنید.':'اینترنت قطع است و اطلاعات کافی روی گوشی ذخیره نشده است. پس از اتصال دوباره تلاش کنید.');
-  return bootErr(p.error.message);
- }
+ const allowOfflineOnTermsFailure=canUseOffline();
  const policy=await googlePolicyReady;
  if(signal?.aborted)return;
  if(window.__URLERR){googleClear();const e=window.__URLERR;window.__URLERR=null;return bootErr(e);}
@@ -385,7 +541,36 @@ async function boot(user,setupSignal,sessionSignal){
   }
   user=verified.data.user;
  }
- if(!p.data||p.data.setup_done===false){if(!setupSignal&&signupDraft(user)){try{if(await completeSignupDraft(user,signal)){if(signal?.aborted)return;S.newAcc=1;return boot(user,signal||new AbortController().signal,sessionSignal)}}catch(_){if(signal?.aborted)return}}return setupView(user);}
+ if(!await ensureSignupTerms(user,intent,signal,sessionSignal,allowOfflineOnTermsFailure))return;
+ const readProfile=async()=>{
+  try{return await readWithSession(()=>sb.from('profiles').select('*').eq('id',user.id).maybeSingle().abortSignal(profileSignal(signal)),user.id);}
+  catch(error){return {error};}
+ };
+ let p=await readProfile();
+ if(signal?.aborted)return;
+ // Give a transient profile timeout one more chance before opening cached data.
+ if(navigator.onLine&&!S.offlineOnly&&canUseOffline()&&isTransportFailure(p.error))p=await readProfile();
+ if(signal?.aborted)return;
+ if(setupSignal&&(p.error||!p.data?.setup_done))throw p.error||new Error('Profile setup was not saved');
+ if(p.error){
+  const transportFailure=isTransportFailure(p.error);
+  if(canUseOffline()&&transportFailure&&openOfflinePrivateMode(user))return;
+  if(S.offlineOnly){S.me=null;S.ms=[];S.cur=null;}
+  S.offlineOnly=false;offlineBootUser=null;
+  if(p.error.code==='42501'){
+   clearOfflineHistory(user.id);
+   return bootErr('دسترسی به پروفایل در این نشست برقرار نشد. از حساب خارج شوید و دوباره وارد شوید.');
+  }
+  if(expiredJWT(p.error)&&refreshLimited()){
+   authBootUid=null;
+   return bootErr('تمدید ورود موقتاً متوقف شده است. کمی صبر کنید تا برنامه دوباره تلاش کند.');
+  }
+  if(expiredJWT(p.error))return bootErr('اعتبار نشست پایان یافته است. دوباره وارد شوید.');
+  if(transportFailure)return bootErr(navigator.onLine?'به سرور وصل نشدیم. دوباره تلاش کنید.':'اینترنت قطع است و اطلاعات کافی روی گوشی ذخیره نشده است. پس از اتصال دوباره تلاش کنید.');
+  return bootErr(p.error.message);
+ }
+ if(!p.data||p.data.setup_done===false){
+  if(!setupSignal&&signupDraft(user)){try{if(await completeSignupDraft(user,signal)){if(signal?.aborted)return;S.newAcc=1;return boot(user,signal||new AbortController().signal,sessionSignal)}}catch(_){if(signal?.aborted)return}}return setupView(user);}
  if(S.offlineOnly&&offlineFormDirty)return;
  if(S.offlineOnly)document.querySelectorAll('#offline_private_form input,#offline_private_form select,#offline_private_form textarea,#offline_private_form button').forEach(el=>el.disabled=true);
  S.offlineOnly=false;offlineBootUser=null;
@@ -401,8 +586,8 @@ async function boot(user,setupSignal,sessionSignal){
  if(setupSignal)finHide();
  void loadProfileAvatar(user.id);void adminActivity();
  const results=await Promise.all([loadDet(),loadMs(),loadSubPair(),loadPlanningPilot(user.id)]);
- if(offlineRetryBusy&&(!results[1]||S.offlineReadyPh!==S.cur)){restoreOfflineAppSnapshot(user);home();return;}
  if(signal?.aborted||S.me?.id!==user.id)return;
+ if(offlineRetryBusy&&(!results[1]||S.offlineReadyPh!==S.cur)){restoreOfflineAppSnapshot(user);home();return;}
  await syncSubNames();
  if(signal?.aborted||S.me?.id!==user.id)return;
  S.notificationReady=user.id;
@@ -657,7 +842,7 @@ async function chPw(){const c=$('#pf_c').value,v=$('#pf_p').value,w=$('#pf_p2').
  const r=await sb.auth.updateUser({password:v});if(r.error)return fail(r.error);['pf_c','pf_p','pf_p2'].forEach(i=>$('#'+i).value='');msg('رمز عبور تغییر کرد')}
 const EYE='<button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>';
 const pwRow=(id,k,ac)=>`<div class="srow"><span class="k">${k}</span><input id="${id}" type="password" dir="ltr" autocomplete="${ac}">${EYE}</div>`;
-const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.117';
+const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.131';
 const ciOn=()=>{try{return localStorage.getItem('ci_on')=='1'}catch(e){return false}};
 function ciTog(){try{localStorage.setItem('ci_on',ciOn()?'0':'1')}catch(e){}home()}
 function pfHead(){const me=S.me,isPh=me.role=='pharmacist',em=S.email||'',un=S.me.username||(em.endsWith('@'+UDOM)?em.slice(0,-(UDOM.length+1)):em);
@@ -700,7 +885,29 @@ function reloadApp(){location.href=location.pathname+'?v='+Date.now()}
 const menuRowContent=(ic,t,s)=>`<div class="ic"><svg viewBox="0 0 24 24">${IC[ic]}</svg></div><div class="tx"><b>${t}</b>${s?`<small>${s}</small>`:''}</div><span class="chv"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></span>`;
 const mrow=(ic,t,s,on,cls)=>`<div class="mr ${cls||''}" onclick="${on}">${menuRowContent(ic,t,s)}</div>`;
 
-async function loadDet(){const uid=S.me.id;const [r,c]=await Promise.all([sb.from('member_details').select('*'),sb.from('user_contact').select('phone,province').eq('user_id',uid).maybeSingle()]);if(S.me?.id!==uid)return;if(r.error)console.error(r.error);if(c.error)console.error(c.error);S.dets={};(r.data||[]).forEach(x=>S.dets[x.user_id]=x);S.contact=c.data||{};S.det=S.dets[uid]||{};}
+async function loadDet(){
+ const state=S,uid=state.me.id,request=state.detailRequest=(state.detailRequest||0)+1;
+ const read=f=>readWithSession(f,uid).catch(error=>({error}));
+ const [r,c]=await Promise.all([
+  read(()=>sb.from('member_details').select('*')),
+  read(()=>sb.from('user_contact').select('phone,province').eq('user_id',uid).maybeSingle())
+ ]);
+ if(state!==S||S.me?.id!==uid||request!==S.detailRequest)return false;
+ const same=S.detailsUid===uid;
+ S.detailsUid=uid;
+ S.detailFailed=!!r.error||!Array.isArray(r.data);
+ S.contactFailed=!!c.error;
+ // Keep only this account's own last known data on a failed read.
+ if(S.detailFailed){S.det=same?S.det||{}:{};S.dets={[uid]:S.det};}
+ else{S.dets=Object.fromEntries(r.data.map(row=>[row.user_id,row]));S.det=S.dets[uid]||{};}
+ S.contact=c.error?(same?S.contact||{}:{}):c.data||{};
+ return !S.detailFailed&&!S.contactFailed;
+}
+async function reloadDetails(){
+ const state=S,k=S.pfp;
+ await loadDet();
+ if(S===state&&S.pfp===k)home();
+}
 function slide(el,show){if(!el)return;clearTimeout(el._st);const rm=matchMedia('(prefers-reduced-motion:reduce)').matches,T='.3s cubic-bezier(.2,.9,.25,1)',P=['marginTop','marginBottom','paddingTop','paddingBottom'],pc=getComputedStyle(el.parentNode),gp=(/flex/.test(pc.display)&&/^column/.test(pc.flexDirection))?(parseFloat(pc.rowGap)||0):0;
  if(show){if(!el.hidden&&!el._cl)return;el._cl=0;el.style.cssText='';el.hidden=false;if(rm)return;const cs=getComputedStyle(el),tg={};P.forEach(k=>tg[k]=cs[k]);const h=el.scrollHeight;
   el.style.overflow='hidden';el.style.height='0px';el.style.opacity='0';P.forEach(k=>el.style[k]=(k=='marginTop'?-gp:0)+'px');el.offsetHeight;
@@ -719,13 +926,30 @@ function cpv(b,v){const t=b?.textContent,ok=()=>{if(!b)return msg('کپی شد �
 function payBtns(uid){const m=(S.dets||{})[uid];if(!m||uid==S.me.id)return'';const b=[];if(m.card_number)b.push(`<button onclick="cpv(this,'${fa(m.card_number)}')">کپی کارت</button>`);if(m.sheba)b.push(`<button onclick="cpv(this,'${fa(m.sheba)}')">کپی شبا</button>`);if(m.phone)b.push(`<button onclick="cpv(this,'${fa(m.phone)}')">کپی موبایل</button>`);
  const who=[m.bank_name,m.account_holder].filter(Boolean).map(esc).join(' · ');return b.length||who?`${who?`<small>${who}</small>`:''}${b.length?`<div class="pb">${b.join('')}</div>`:''}`:''}
 function payMeta(uid){const m=(S.dets||{})[uid||S.me.id]||{},o=[];if(m.phone)o.push(['شماره موبایل',m.phone,'l']);if(m.bank_name||m.account_holder)o.push(['بانک / صاحب حساب',[m.bank_name,m.account_holder].filter(Boolean).join(' — ')]);if(m.card_number)o.push(['شماره کارت',m.card_number,'w']);if(m.sheba)o.push(['شماره شبا',m.sheba,'w']);return o}
-async function saveDet(){const g=(id,k)=>$(id)?$(id).value:((S.det||{})[k]||''),cl=s=>fa(String(s||'')).replace(/[\s-]/g,''),tx=s=>String(s||'').trim().replace(/[<>&"']/g,''),
+async function saveDet(){
+ const state=S,uid=S.me.id;
+ if(S.detailFailed||S.contactFailed||S.detailsUid!==uid)return msg('ابتدا اطلاعات حساب را دوباره دریافت کنید.',1);
+ const g=(id,k)=>$(id)?$(id).value:((S.det||{})[k]||''),cl=s=>fa(String(s||'')).replace(/[\s-]/g,''),tx=s=>String(s||'').trim().replace(/[<>&"']/g,''),
  ph=cl($('#d_ph')?$('#d_ph').value:((S.det||{}).phone||S.contact?.phone||'')),cd=cl(g('#d_cd','card_number')),sh=cl(g('#d_sh','sheba')).toUpperCase(),bk=tx(g('#d_bk','bank_name')),ho=tx(g('#d_ho','account_holder'));
  if(ph&&!/^09\d{9}$/.test(ph))return msg('شماره موبایل باید ۱۱ رقم و با ۰۹ شروع شود',1);
  if(cd&&!/^\d{16}$/.test(cd))return msg('شماره کارت باید ۱۶ رقم باشد',1);
  if(sh&&!/^IR\d{24}$/.test(sh))return msg('شماره شبا باید با IR شروع شود و ۲۴ رقم داشته باشد',1);
- const r=await sb.rpc('save_my_details',{p_phone:ph,p_bank:bk,p_holder:ho,p_card:cd,p_sheba:sh});if(r.error)return fail(r.error);
- await loadDet();const d=S.det||{};if((cd&&d.card_number!=cd)||(sh&&d.sheba!=sh)||(ph&&d.phone!=ph)||(bk&&d.bank_name!=bk))return msg('روی سرور ذخیره نشد؛ فایل admin_and_details.sql را در Supabase اجرا کنید',1);S.pfp=null;home();msg('ذخیره شد ✓')}
+ if(state.savingDetails)return;
+ state.savingDetails=true;
+ try{
+  const r=await sb.rpc('save_my_details',{p_phone:ph,p_bank:bk,p_holder:ho,p_card:cd,p_sheba:sh});
+  if(state!==S||uid!==S.me?.id)return;
+  if(r.error)return fail(r.error);
+  const loaded=await loadDet();
+  if(state!==S||uid!==S.me?.id)return;
+  const d=S.det||{};
+  if(!loaded||Object.entries({card_number:cd,sheba:sh,phone:ph,bank_name:bk,account_holder:ho}).some(([key,v])=>(d[key]||'')!==v)){
+   home();return msg('درخواست ارسال شد. برای اطمینان از ذخیره، اطلاعات حساب را دوباره بررسی کنید.',1);
+  }
+  S.pfp=null;home();msg('ذخیره شد ✓');
+ }catch{if(S===state)msg('نتیجهٔ ذخیره مشخص نیست. اطلاعات حساب را دوباره بررسی کنید.',1)}
+ finally{state.savingDetails=false}
+}
 function pharmacyList(){
  const tab=S.phTab||'active',key='archived-pharmacies-seen:'+S.me.id;
  let seen=[];
@@ -842,7 +1066,10 @@ function setPhHistoryTab(tab){
 function securityView(){const googleOrigin=S.prov==='google';const validEmail=validSignupEmail(S.email||'')&&!S.email.endsWith('@'+UDOM);return `<div class="security-view"><div class="sec">روش‌های ورود به حساب</div>${googleAccountCard()}<div class="card security-card"><div class="security-head"><span class="security-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg></span><b>رمز عبور</b><span class="security-status">${googleOrigin?'از طریق ایمیل':'ورود با رمز'}</span></div><p class="mu">${googleOrigin?'برای تعیین یا تغییر رمز عبور، ابتدا ایمیل حساب را تأیید کنید.':'برای تغییر رمز عبور، رمز فعلی خود را وارد کنید.'}</p>${googleOrigin?(validEmail?'<button class="security-action" onclick="securityPasswordRecovery()">تعیین یا تغییر رمز عبور</button>':''):'<button class="security-action" onclick="pwOpen()">تغییر رمز عبور</button>'}</div><div class="sec">مدیریت حساب</div><div class="mg">${mrow('logout','خروج از حساب کاربری','','askLogout()','red')}</div></div>`;}
 function securityPasswordRecovery(){const email=S.email||'';if(!validSignupEmail(email)||email.endsWith('@'+UDOM))return;openSheet('تأیید ایمیل',`<p class="mu security-confirm-text">برای تعیین رمز عبور، کد تأیید به ایمیل حساب شما ارسال می‌شود.</p><div class="security-email latin" dir="ltr">${esc(email)}</div><div class="security-confirm-actions"><button type="button" onclick="closeSheet(3)">انصراف</button><button type="button" class="p" id="security_send_code">ارسال کد</button></div>`,3);$('#security_send_code').onclick=async()=>{const b=$('#security_send_code');if(b.disabled)return;b.disabled=true;try{securityRecovery=true;await requestRecovery(email);if(recoveryEmail===email)closeSheet(3,true);else securityRecovery=false}finally{b.disabled=false}};}
 function pfCard(){const me=S.me,dt=S.det||{},k=S.pfp,isPh=me.role=='pharmacist',em=S.email||'',un=S.me.username||(em.endsWith('@'+UDOM)?em.slice(0,-(UDOM.length+1)):em),np=S.ms.length;
- if(k=='acc'){const ph=dt.phone||S.contact?.phone||'',row=(k,v)=>`<div class="srow"><span class="k">${k}</span><b class="v" dir="auto" style="text-align:left">${v||'—'}</b></div>`;return `<div id="ac_v"><div class="gc">${row('نام',esc(me.full_name))}${row('نام کاربری',`<bdi dir="ltr" class="latin">${esc(un)}</bdi>`)}${row('ایمیل',(S.email&&!S.email.endsWith('@'+UDOM))?`<bdi dir="ltr" class="latin">${esc(S.email)}</bdi>`:'')}${row('استان',esc(S.contact?.province||''))}${row('نقش',(isPh?'مسئول فنی':'مؤسس'))}<div class="srow"><span class="k">شماره موبایل</span><b class="v" id="ac_ph" style="text-align:left"><bdi dir="ltr" class="latin">${esc(ph)||'—'}</bdi></b></div></div><div class="wl-r" style="margin-top:10px"><button class="p bigp" onclick="accEdit(1)">ویرایش</button></div></div><div id="ac_f" hidden><p class="mu" style="margin:0 4px 10px">فقط شمارهٔ موبایل قابل ویرایش است.</p><div class="fm"><label>شماره موبایل<input id="d_ph" type="tel" inputmode="numeric" dir="ltr" placeholder="09123456789" value="${esc(ph)}" data-o="${esc(ph)}"></label></div><div class="wl-r" style="margin-top:10px"><button class="p bigp" onclick="Promise.resolve(saveDet()).then(()=>accEdit(0,1))">ذخیره</button><button class="bigp wl-s" onclick="accEdit(0)">انصراف</button></div></div>`}
+ if(['acc','bank'].includes(k)&&(S.detailFailed||S.contactFailed)){
+  return '<div class="gc"><p>اطلاعات حساب کامل دریافت نشد. برای جلوگیری از تغییر ناخواسته، ویرایش موقتاً بسته است.</p><button class="p wide" onclick="reloadDetails()">دریافت دوباره</button></div>';
+ }
+ if(k=='acc'){const ph=dt.phone||S.contact?.phone||'',row=(k,v)=>`<div class="srow"><span class="k">${k}</span><b class="v" dir="auto" style="text-align:left">${v||'—'}</b></div>`;return `<div id="ac_v"><div class="gc">${row('نام',esc(me.full_name))}${row('نام کاربری',`<bdi dir="ltr" class="latin">${esc(un)}</bdi>`)}${row('ایمیل',(S.email&&!S.email.endsWith('@'+UDOM))?`<bdi dir="ltr" class="latin">${esc(S.email)}</bdi>`:'')}${row('استان',esc(S.contact?.province||''))}${row('نقش',(isPh?'مسئول فنی':'مؤسس'))}<div class="srow"><span class="k">شماره موبایل</span><b class="v" id="ac_ph" style="text-align:left"><bdi dir="ltr" class="latin">${esc(ph)||'—'}</bdi></b></div></div><div class="wl-r" style="margin-top:10px"><button class="p bigp" onclick="accEdit(1)">ویرایش</button></div></div><div id="ac_f" hidden><p class="mu" style="margin:0 4px 10px">فقط شمارهٔ موبایل قابل ویرایش است.</p><div class="fm"><label>شماره موبایل<input id="d_ph" type="tel" inputmode="numeric" dir="ltr" placeholder="09123456789" value="${esc(ph)}" data-o="${esc(ph)}"></label></div><div class="wl-r" style="margin-top:10px"><button class="p bigp" onclick="saveDet()">ذخیره</button><button class="bigp wl-s" onclick="accEdit(0)">انصراف</button></div></div>`}
  if(k=='bank')return bkCard(dt);
  if(k=='ph')return `<div class="settings-pharmacies"><div class="gc np settings-pharmacy-actions"><div class="srow tap add" onclick="openNewPh()"><span class="plus">+</span><b>افزودن داروخانه</b></div><div class="srow tap add" onclick="openJoin()"><span class="plus">+</span><b>پیوستن با کد دعوت</b></div></div>
  ${pharmacyList()}</div>`;
@@ -852,7 +1079,7 @@ function pfCard(){const me=S.me,dt=S.det||{},k=S.pfp,isPh=me.role=='pharmacist',
  if(k=='dsp'){const th=lsGet('theme')||'auto',ac=lsGet('accent')||'teal',dk=isDark();return `<div class="settings-display"><div class="card"><div class="ml">حالت نمایش</div>${segHtml('seg_th',[['auto','خودکار'],['light','روز'],['dark','شب'],['navy','دارک بلو']],th,'setTheme')}<p class="mu" style="margin:8px 0 0;font-size:12px">«خودکار» از تنظیم گوشی پیروی می‌کند.</p></div><div class="card"><div class="fb" style="justify-content:space-between;flex-wrap:nowrap;cursor:pointer" onclick="bgTog(this)"><div><b>پس‌زمینه طرح‌دار</b><div class="mu" style="font-size:12px">طرح‌های دارویی هم‌رنگ تم برنامه</div></div><span class="tg ${lsGet('bgp')!='0'?'on':''}"><i></i></span></div></div><div class="card"><div class="ml">رنگ برنامه</div><div class="sw">${Object.entries(ACC).map(([id,a])=>`<button class="swb ${ac==id?'on':''}" data-id="${id}" style="background:${dk?a[2]:a[1]}" onclick="setAcc('${id}')" aria-label="${a[0]}">${ac==id?'✓':''}</button>`).join('')}</div></div><div class="card"><div class="fb"><div class="mu">واحد نمایش و ورود مبالغ ${unitSel()}</div></div></div></div>`}
  if(k=='upd')return `<div class="card settings-update"><div class="ml">نسخه‌ی برنامه</div><p class="latin" dir="ltr" style="font-size:18px;font-weight:800;margin:6px 0 4px;text-align:right">${APPV}</p>${S.upd?`<p class="mu" style="margin:0 0 12px">آخرین به‌روزرسانی داده‌ها: ${S.upd.toLocaleTimeString('fa-IR',{hour12:false})}</p>`:''}<button class="p" onclick="reloadApp()">بارگذاری مجدد برنامه</button></div>`;
  const sec=t=>`<div class="sec">${t}</div>`,ci=np?`<div class="mr" onclick="ciTog()"><div class="ic"><svg viewBox="0 0 24 24">${IC.clock}</svg></div><div class="tx"><b>ورود و خروج جایگزین</b><small>نمایش کارت «الان در داروخانه» در خانه</small></div><span class="tg ${ciOn()?'on':''}"><i></i></span></div>`:'';
- return `${sec('حساب')}<div class="mg">${mrow('user','اطلاعات شخصی','نام، نام کاربری و شماره تلفن',"pfGo('acc')")}${isPh?mrow('bank','اطلاعات پرداخت','کارت و شبا برای چاپ روی گزارش',"pfGo('bank')"):''}${mrow('store','داروخانه‌های من',`${pn(np)} داروخانه`,"pfGo('ph')")}${curP()?mrow('users','همکاری‌ها','دعوت، ویرایش و فهرست همکاران',"pfGo('co')"):''}${isPh?mrow('clock','ساعت کارکرد','جمع ساعت‌های تأییدشده',"pfGo('hrs')"):''}${mrow('shield','امنیت','رمز عبور و خروج از حساب',"pfGo('sec')")}</div>${sec('تنظیمات')}<div class="mg">${mrow('sun','نمایش','حالت روز و شب، رنگ برنامه و واحد مبلغ',"pfGo('dsp')")}${ci}${pushRow()}${pushDetailsRow()}</div>${sec('راهنما و پشتیبانی')}<div class="mg">${mrow('book','راهنمای برنامه','توضیح هر بخش',"pfGo('hlp')")}${mrow('help','سؤالات متداول','پاسخ پرسش‌های رایج',"pfGo('faq')")}${mrow('chat','پشتیبانی','ارتباط و گزارش مشکل',"pfGo('sup')")}${mrow('rocket','به‌روزرسانی',`<bdi class="latin" dir="ltr">${APPV}</bdi>`,"pfGo('upd')")}</div><p class="mu" style="text-align:center;margin:18px 0 4px;font-size:12px">فارماشیفت · <bdi class="latin" dir="ltr">${APPV}</bdi></p>`}
+ return `${sec('حساب')}<div class="mg">${mrow('user','اطلاعات شخصی','نام، نام کاربری و شماره تلفن',"pfGo('acc')")}${isPh?mrow('bank','اطلاعات پرداخت','کارت و شبا برای چاپ روی گزارش',"pfGo('bank')"):''}${mrow('store','داروخانه‌های من',`${pn(np)} داروخانه`,"pfGo('ph')")}${curP()?mrow('users','همکاری‌ها','دعوت، ویرایش و فهرست همکاران',"pfGo('co')"):''}${isPh?mrow('clock','ساعت کارکرد','جمع ساعت‌های تأییدشده',"pfGo('hrs')"):''}${mrow('shield','امنیت','رمز عبور و خروج از حساب',"pfGo('sec')")}</div>${sec('تنظیمات')}<div class="mg">${mrow('sun','نمایش','حالت روز و شب، رنگ برنامه و واحد مبلغ',"pfGo('dsp')")}${ci}${pushRow()}${pushDetailsRow()}</div>${sec('راهنما و پشتیبانی')}<div class="mg">${mrow('book','راهنمای برنامه','توضیح هر بخش',"pfGo('hlp')")}${mrow('help','سؤالات متداول','پاسخ پرسش‌های رایج',"pfGo('faq')")}${mrow('chat','پشتیبانی','ارتباط و گزارش مشکل',"pfGo('sup')")}${mrow('rocket','به‌روزرسانی',`<bdi class="latin" dir="ltr">${APPV}</bdi>`,"pfGo('upd')")}</div>${legalLinks()}<p class="mu" style="text-align:center;margin:18px 0 4px;font-size:12px">فارماشیفت · <bdi class="latin" dir="ltr">${APPV}</bdi></p>`}
 function cpCode(b,c){const t=b.textContent,ok=()=>{msg('کد دعوت کپی شد ✓');b.textContent='کپی شد ✓';setTimeout(()=>{b.textContent=t},1600)},
  fb=()=>{const x=document.createElement('textarea');x.value=c;document.body.appendChild(x);x.select();try{if(document.execCommand('copy'))ok();else msg('کپی نشد؛ کد را دستی انتخاب کنید',1)}catch(e){msg('کپی نشد؛ کد را دستی انتخاب کنید',1)}x.remove()};
  try{navigator.clipboard.writeText(c).then(ok,fb)}catch(e){fb()}}
@@ -925,6 +1152,7 @@ const firstPharmacyCard=()=>`<section class="first-pharmacy" aria-labelledby="fi
  <p class="mu">برای ثبت و پیگیری شیفت‌ها، داروخانه‌ای اضافه کنید یا با کد دعوت به داروخانه متصل شوید.</p>
  <button type="button" class="p bigp" onclick="openNewPh()">افزودن داروخانه</button>
  <div class="first-pharmacy-invite">کد دعوت دارید؟ <button type="button" onclick="openJoin()">اتصال با کد دعوت</button></div>
+ <div class="first-pharmacy-invite"><button type="button" onclick="S.pg='pf';pfGo('hlp')">راهنمای شروع سریع</button></div>
  </section>`;
 async function loadPlanningPilot(userId){
  try{
@@ -944,6 +1172,16 @@ function myPlanningConflicts(slot){
  }
  return out;
 }
+function recurringDraftConflicts(pharmacy,person,occurrences){
+ if(!occurrences.length)return false;
+ const existing=[...S.shifts,...S.plan,...(S.calAll||[]),...(S.planningUpcoming||[]),...(S.planningCalendar||[])]
+  .filter(s=>s.pharmacy_id===pharmacy&&s.pharmacist_id===person&&['planned','pending','confirmed'].includes(s.status)&&!s.financial_voided&&s.shift_gdate&&s.start_time&&s.end_time)
+  .map(shiftInterval);
+ return occurrences.some(o=>{
+  const interval=shiftInterval({shift_gdate:o.date,start_time:o.start,end_time:o.end});
+  return existing.some(shift=>intervalsOverlap(interval,shift));
+ });
+}
 function planningPilotConfig(){
  const member=curM();
  if(!member||member.ended_at)return null;
@@ -954,6 +1192,15 @@ function planningPilotConfig(){
  end.setUTCDate(end.getUTCDate()+30);
  return {
   from:day,through:end.toISOString().slice(0,10),pharmacyId:S.cur,sharedId,reconciliationEnabled:false,timeChanges:true,
+  pharmacyName:member.pharmacies.name,
+  creationPharmacies:pharmacist?S.ms.filter(m=>!m.ended_at&&m.pharmacies).map(m=>({
+   id:m.pharmacy_id,
+   name:m.pharmacies.name,
+   mode:m.pharmacies.owner_id?'pharmacist':'personal',
+   agreementRate:m.pharmacies.owner_id?(_person,date)=>workingRules?.rateEffectiveOn(m.membership_rate_periods,date,0)||0:null,
+   outsideHours:(date,start,end)=>shiftOutsideHours(m.pharmacy_id,date,start,end),
+  })):null,
+  draftConflicts:recurringDraftConflicts,
   outsideHours:(date,start,end)=>shiftOutsideHours(S.cur,date,start,end),
   mode:personal?'personal':pharmacist?'pharmacist':'founder',
   pharmacistId:pharmacist?S.me.id:null,
@@ -987,7 +1234,7 @@ function home(){const menu=document.querySelector('.desktop-status-popover');if(
  else if(!ph&&S.ms.length)body=`<div class="card"><button type="button" class="p" onclick="S.pfp='ph';S.pg='pf';setPhTab('arch');home()">مشاهدهٔ سوابق داروخانه‌ها</button></div>`+
   (isPh?calCard([],1)+incCard():'');
  else if(!ph)body=firstPharmacyCard()+(isPh&&pg==='home'?((S.planningCalendar||[]).some(r=>r.incoming)||(S.planningUpcoming||[]).some(r=>r.incoming)||incomingShiftRows().length?'<div class="no-pharmacy-calendar">'+calCard([],true)+'</div>':''):'');
- else if(pg=='home')body=(isPh?rateNoticeCards()+homePh():homeOw());
+ else if(pg=='home')body=pendingRateCards()+(isPh?rateNoticeCards()+homePh():homeOw());
  else if(pg=='q')body=(live?'<div class="approval-actions">'+planningLinks(true)+'</div>'+queue():'')+shiftList();
  else if(pg=='sh')body=isPh?pharmacistShiftPage(live):(live?addRows():'')+shiftList();
  else if(pg=='pay')body=payCard();
@@ -1148,15 +1395,21 @@ function shiftFormDate(){
  const [gy,gm,gd]=j2g(y,m,d);
  return {jalali:`${y}/${pad(m)}/${pad(d)}`,gregorian:`${gy}-${pad(gm)}-${pad(gd)}`};
 }
+function shiftFormPharmacy(){return $('#f_pharmacy')?.value||null}
+function shiftPharmacyChanged(){
+ const rate=phRate(shiftFormPharmacy(),shiftFormDate().gregorian);
+ $('#f_r').value=rate?fmtN(dvr(rate)):'';
+ fmGo(rate?'hourly':'total');
+}
 function prev(){
  const start=$('#f_s').value,end=$('#f_e').value,date=shiftFormDate().gregorian;
  const editing=S.shifts.find(s=>s.id===$('#f_edit_id')?.value);
- const locked=phLock(S.cur,date),rate=locked?editShiftRate(editing,S.cur,date):0;
+ const pharmacy=shiftFormPharmacy(),locked=phLock(pharmacy,date),rate=locked?editShiftRate(editing,pharmacy,date):0;
  $('#f_locked').hidden=!locked;
  $('#f_manual').hidden=locked;
  $('#f_hourly_rate').textContent=rate?fmt(rate)+' '+RL():(locked?'منتظر تعیین نرخ توافقی توسط مؤسس':'');
+ $('#f_hours_warning').hidden=!shiftOutsideHours(pharmacy,date,start,end);
  if(locked&&!rate){$('#pv').textContent='برای این تاریخ نرخ توافقی ثبت نشده است.';return;}
- $('#f_hours_warning').hidden=!shiftOutsideHours(S.cur,date,start,end);
  const h=hrs(start,end),mode=rate?'hourly':$('#f_m').value,r=rate||shiftManualRate($('#f_r').value,mode,editing),t=mode==='total';
  $('#pv').innerHTML=`مدت: <b>${fh(h)}</b> — ${t?'':`نرخ ساعتی: <b>${fmt(r)} ${RL()}</b> — `}مبلغ شیفت: <b>${fmt(t?r:h*r)} ${RL()}</b>`;
 }
@@ -1262,7 +1515,7 @@ function readOfflineAppSnapshot(uid){
  try{const v=JSON.parse(localStorage.getItem(offlineAppKey(uid))||'null');if(!v||v.uid!==uid||v.common?.me?.id!==uid||!['owner','pharmacist'].includes(v.common.me.role)||!Number.isFinite(v.at)||v.at>Date.now()||Date.now()-v.at>offlineHistoryTTL||!Array.isArray(v.common.ms))return null;return v;}catch(_){return null;}
 }
 function saveOfflineAppSnapshot(uid){
- if(!uid||S.me?.id!==uid||S.offlineOnly||!navigator.onLine||S.offlineReadyPh!==S.cur||S.loadedPh!==S.cur||!S.upd)return false;
+ if(!uid||S.me?.id!==uid||S.termsAccess?.uid!==uid||S.termsAccess.version!==TERMS_VERSION||S.offlineOnly||!navigator.onLine||S.offlineReadyPh!==S.cur||S.loadedPh!==S.cur||!S.upd)return false;
  try{
   const old=readOfflineAppSnapshot(uid),common={me:offlineSafe(S.me),cur:S.cur,pg:['home','sh','fin','rep','q','pay'].includes(S.pg)?S.pg:'home'};
   for(const k of offlineCommonArrays)common[k]=offlineSafe(S[k]||[]);
@@ -1271,7 +1524,7 @@ function saveOfflineAppSnapshot(uid){
   for(const k of offlinePharmacyArrays)current[k]=offlineSafe(S[k]||[]);
   const allowed=new Set(common.ms.map(m=>m.pharmacy_id)),pharmacies={};for(const [id,v] of Object.entries(old?.pharmacies||{}))if(allowed.has(id)&&Date.now()-v.at<=offlineHistoryTTL)pharmacies[id]=v;
   if(S.cur)pharmacies[S.cur]=current;
-  const value=JSON.stringify({uid,at:S.upd.getTime(),common,current,pharmacies});
+  const value=JSON.stringify({uid,termsVersion:TERMS_VERSION,at:S.upd.getTime(),common,current,pharmacies});
   if(value.length>3500000)return false;localStorage.setItem(offlineAppKey(uid),value);return true;
  }catch(_){return false;}
 }
@@ -1308,10 +1561,10 @@ async function prefetchOfflinePharmacies(uid){
  }
 }
 function restoreOfflineAppSnapshot(user,pid){
- const cache=readOfflineAppSnapshot(user.id);if(!cache)return false;
+ const cache=readOfflineAppSnapshot(user.id);if(cache?.termsVersion!==TERMS_VERSION)return false;
  const c=cache.common,chosen=pid||c.cur,ph=cache.pharmacies?.[chosen]||(chosen===c.cur?cache.current:null);
  if(chosen&&(!c.ms.some(m=>m.pharmacy_id===chosen)||!ph||Date.now()-ph.at>offlineHistoryTTL))return false;
- const state={...c,cur:chosen,loadedPh:chosen,offlineReadyPh:null,offlineOnly:true,me:c.me,pg:S.pg&&['home','sh','fin','rep','q','pay'].includes(S.pg)?S.pg:c.pg,det:{},contact:{},dets:{},voidRequests:null,notifReady:false};
+ const state={...c,termsAccess:{uid:user.id,version:TERMS_VERSION},cur:chosen,loadedPh:chosen,offlineReadyPh:null,offlineOnly:true,me:c.me,pg:S.pg&&['home','sh','fin','rep','q','pay'].includes(S.pg)?S.pg:c.pg,det:{},contact:{},dets:{},voidRequests:null,notifReady:false};
  for(const k of offlinePharmacyArrays)state[k]=ph?.[k]||[];
  state.offlineProjectionData=ph?.projection||null;state.bal=ph?.bal||{};state.historyLedger=ph?.historyLedger??null;state.upd=ph?.at?new Date(ph.at):null;
  // A saved cross-pharmacy calendar must not double-count the selected pharmacy.
@@ -1426,6 +1679,8 @@ function connectionBanner(state){
  clearTimeout(connectionTimer);
  const labels={
   offline:navigator.onLine?'به سرور وصل نشدیم. اطلاعات ذخیره‌شده را می‌بینید.':'اینترنت قطع است. شیفت‌های شخصی روی گوشی ذخیره می‌شوند.',
+  storage:'به شیفت‌های ذخیره‌شده روی گوشی دسترسی نداریم. تنظیمات ذخیره‌سازی مرورگر را بررسی کنید.',
+  reload:'شیفت ثبت شد. فهرست شیفت‌ها هنوز به‌روز نشده است.',
   syncing:'در حال ارسال شیفت‌های ذخیره‌شده…',
   success:'اطلاعات به‌روز شدند',
   pending:'شیفت ثبت‌نشده دارید. جزئیات را در بخش شیفت‌ها ببینید.',
@@ -1439,15 +1694,15 @@ function connectionBanner(state){
 // The connection indicator is cleared only after a verified server data load.
 function connectionDataReady(uid){
  if(S.me?.id!==uid||S.offlineOnly||!navigator.onLine||S.offlineReadyPh!==S.cur||S.loadedPh!==S.cur)return false;
- const rows=privateQueue(uid);
+ let rows;try{rows=privateQueue(uid)}catch{connectionBanner('storage');return false}
  if(rows.length)connectionBanner(privateSyncing.has(uid)?'syncing':privateQueueStatus(rows));
- else if(['offline','syncing','draft','waiting','pending'].includes(connectionState))connectionBanner('success');
+ else if(['offline','syncing','draft','waiting','pending','reload','storage'].includes(connectionState))connectionBanner('success');
  return true;
 }
 function resumeConnection(){
  if(!S.me||!navigator.onLine)return;
  if(S.offlineOnly){void retryOfflineConnection();return;}
- if(['offline','draft'].includes(connectionState)){if(!uiBusy())void refreshAll(true);return;}
+ if(['offline','draft','reload'].includes(connectionState)){if(!uiBusy())void refreshAll(true);return;}
  void syncPrivateShifts();
 }
 const privateTransportAbort=value=>/\b(?:AbortError|TimeoutError)\b|fetch is aborted|failed to fetch|load failed|networkerror/i.test(String(value||''));
@@ -1455,7 +1710,7 @@ const privateNeedsReview=row=>row.state==='conflict'||(row.state==='error'&&!pri
 const privateQueueStatus=rows=>rows.some(privateNeedsReview)?'pending':'waiting';
 function updatePrivateQueueNotice(uid){
  if(S.me?.id!==uid||S.offlineOnly||!navigator.onLine||!['waiting','pending'].includes(connectionState))return;
- const rows=privateQueue(uid);
+ let rows;try{rows=privateQueue(uid)}catch{connectionBanner('storage');return false}
  connectionBanner(rows.length?privateQueueStatus(rows):'');
 }
 function queuedShiftDate(value){
@@ -1488,29 +1743,60 @@ function privateQueueCards(){
 const privateSyncing=new Set();
 async function syncPrivateShifts(){
  const uid=S.me?.id;if(!uid||S.offlineOnly||!navigator.onLine)return;
- if(navigator.locks?.request)return navigator.locks.request('ps-private-sync:'+uid,{ifAvailable:true},lock=>lock&&S.me?.id===uid?runPrivateSync():undefined);
+ if(navigator.locks?.request)return navigator.locks.request('ps-private-sync:'+uid,{ifAvailable:true},lock=>lock&&S.me?.id===uid?runPrivateSync():undefined).catch(()=>{if(S.me?.id===uid)connectionBanner('storage')});
  return runPrivateSync();
+}
+function temporarySyncError(error,status){
+ const code=String(error?.code||'');
+ if([0,401,408,425,429].includes(status)||status>=500)return true;
+ if(['20','23','57014','PGRST000','PGRST001','PGRST002','PGRST003','PGRST301','PGRST303','40001','40P01','53300','57P01'].includes(code))return true;
+ if(error?.name==='AbortError'||error?.name==='TimeoutError')return true;
+ return !code&&!status||privateTransportAbort(error?.message);
 }
 async function runPrivateSync(){
  const uid=S.me?.id;if(!uid||S.offlineOnly||!navigator.onLine||privateSyncing.has(uid))return;
- privateSyncing.add(uid);let changed=false,saved=false;
- const pending=privateQueue(uid).some(r=>r.state==='waiting'||(r.state==='error'&&privateTransportAbort(r.reason)));if(pending)connectionBanner('syncing');
+ privateSyncing.add(uid);
+ let changed=false,saved=false,pending=false,storageError=false,reloaded=false;
+ const active=()=>S.me?.id===uid&&!S.offlineOnly&&navigator.onLine;
  try{
-  for(const row of privateQueue(uid)){
-   if(S.me?.id!==uid||(row.state!=='waiting'&&!(row.state==='error'&&privateTransportAbort(row.reason)))||!navigator.onLine)continue;
+  const rows=privateQueue(uid).filter(r=>r.state==='waiting'||(r.state==='error'&&privateTransportAbort(r.reason)));
+  pending=rows.length>0;
+  if(pending)connectionBanner('syncing');
+  for(const row of rows){
+   if(!active())break;
    if(!localStorage.getItem(row.key))continue;
    if(row.state==='error'){localStorage.setItem(row.key,JSON.stringify({...row,state:'waiting',reason:null}));changed=true;}
-   const {data,error}=await sb.rpc('phase1_sync_private_shift',{p_operation:row.id,p_draft:row.draft}).abortSignal(AbortSignal.timeout(15000));
-   if(S.me?.id!==uid)return;
+   let result;
+   try{
+    result=await sb.rpc('phase1_sync_private_shift',{p_operation:row.id,p_draft:row.draft}).abortSignal(AbortSignal.timeout(15000));
+   }catch{break} // Outcome uncertain. Keep the same operation ID for the next attempt.
+   if(!active())break;
    if(!localStorage.getItem(row.key))continue;
-   if(error){if(!navigator.onLine||privateTransportAbort(error.message)||!error.code||['57014','PGRST000','PGRST001','PGRST002','PGRST003','PGRST301','40001','40P01','53300','57P01'].includes(error.code))break;
-    localStorage.setItem(row.key,JSON.stringify({...row,state:'error',reason:error.message}));changed=true;continue;}
+   const {data,error,status}=result;
+   if(error){
+    if(temporarySyncError(error,status))break;
+    localStorage.setItem(row.key,JSON.stringify({...row,state:'error',reason:error.code||'not_saved'}));changed=true;continue;
+   }
    if(data?.status==='saved'){localStorage.removeItem(row.key);changed=saved=true;}
    else if(data?.status==='conflict'){localStorage.setItem(row.key,JSON.stringify({...row,state:'conflict',reason:data.reason,server:data.server_shift||null}));changed=true;}
+   else break;
   }
-  if(saved&&S.me?.id===uid)await loadShifts();
- }catch(_){/* Uncertain transport outcome: keep operation for retry. */}
- finally{privateSyncing.delete(uid);if(S.me?.id===uid){if(!navigator.onLine||S.offlineOnly){if(S.offlineOnly||offlineEventTimer===undefined)connectionBanner('offline');}else if(pending){const left=privateQueue(uid);connectionBanner(left.length?(privateQueueStatus(left)):saved?'success':'');}if(changed&&!uiBusy())home();}}
+  if(saved&&active()){
+   try{await loadShifts();reloaded=S.offlineReadyPh===S.cur&&S.loadedPh===S.cur;}catch{/* Keep the saved confirmation separate from read-back. */}
+  }
+ }catch{storageError=true}
+ finally{
+  privateSyncing.delete(uid);
+  if(S.me?.id===uid){
+   if(!active()){if(S.offlineOnly||offlineEventTimer===undefined)connectionBanner('offline');}
+   else if(storageError)connectionBanner('storage');
+   else if(pending||connectionState==='storage'){
+    try{const left=privateQueue(uid);connectionBanner(left.length?privateQueueStatus(left):saved?(reloaded?'success':'reload'):'');}
+    catch{connectionBanner('storage')}
+   }
+   if(changed&&!uiBusy())home();
+  }
+ }
 }
 function retryPrivateShift(id){if(offlineFormDirty)return msg('ابتدا شیفت در حال ورود را ذخیره کنید.',1);if(privateSyncing.has(S.me?.id))return msg('همگام‌سازی در حال انجام است',1);const row=privateQueue().find(r=>r.id===id);if(!row)return;localStorage.setItem(row.key,JSON.stringify({...row,state:'waiting',reason:null,server:null}));home();void syncPrivateShifts();}
 function discardPrivateShift(id){
@@ -1557,19 +1843,23 @@ async function saveShift(button){
  if(SVBUSY)return;
  const editId=$('#f_edit_id')?.value||null,editing=editId?S.shifts.find(s=>s.id===editId):null;
  if(editId&&!canResubmitShift(editing))return msg('این شیفت قابل اصلاح نیست',1);
- const {jalali:date,gregorian:gdate}=shiftFormDate(),pharmacy=S.cur;
+ const pharmacy=editing?.pharmacy_id||shiftFormPharmacy(),pharmacyField=$('#f_pharmacy');
+ const membership=S.ms.find(m=>m.pharmacy_id===pharmacy&&!m.ended_at),userId=S.me.id;
+ if(!membership)return msg('داروخانهٔ انتخاب‌شده فعال نیست.',1);
+ const {jalali:date,gregorian:gdate}=shiftFormDate();
  const mode=$('#f_m').value,locked=phLock(pharmacy,gdate),lockedRate=locked?editShiftRate(editing,pharmacy,gdate):0,value=locked?lockedRate:shiftManualRate($('#f_r').value,mode,editing);
  const start=$('#f_s').value,end=$('#f_e').value,substitute=$('#f_o').value,note=$('#f_n').value;
- if((S.offlineOnly||!navigator.onLine)&&(editId||!offlinePrivateAuthoring()||substitute.trim()))return msg('در حالت آفلاین فقط ثبت شیفت شخصی بدون جایگزین امکان‌پذیر است.',1);
+ if((S.offlineOnly||!navigator.onLine)&&(editId||S.me.role!=='pharmacist'||membership.pharmacies.owner_id||substitute.trim()))return msg('در حالت آفلاین فقط ثبت شیفت شخصی بدون جایگزین امکان‌پذیر است.',1);
  if(S.sub.some(x=>endedSub(x)&&subKey(x.name)===subKey(substitute)))return msg('همکاری با این جایگزین پایان یافته است',1);
- if(!value)return msg(locked?'نرخ توافقی برای این تاریخ تعیین نشده است':'مبلغ را وارد کنید',1);
+ if(!Number.isSafeInteger(value)||value<1)return msg(locked?'نرخ توافقی برای این تاریخ تعیین نشده است':'مبلغ را وارد کنید',1);
  if(!start||!end)return msg('ساعت‌ها را وارد کنید',1);
- if(S.shifts.concat(S.plan||[]).some(x=>x.pharmacy_id==pharmacy&&x.pharmacist_id==S.me.id&&shiftMinute(x.shift_gdate,x.start_time)==shiftMinute(gdate,start)&&x.status!='voided'&&x.status!='rejected'))return msg('این شیفت (همین تاریخ و ساعت شروع) قبلاً ثبت شده است',1);
+ if(S.shifts.concat(S.plan||[],S.calAll||[]).some(x=>x.pharmacy_id==pharmacy&&x.pharmacist_id==S.me.id&&shiftMinute(x.shift_gdate,x.start_time)==shiftMinute(gdate,start)&&x.status!='voided'&&x.status!='rejected'))return msg('این شیفت (همین تاریخ و ساعت شروع) قبلاً ثبت شده است',1);
  const future=shiftMinute(gdate,start)>tehranMinute(),requestedPlan=$('#f_k').value=='plan',planned=requestedPlan||future;
  if(editId&&planned)return msg('کارکرد ردشده باید در زمان گذشته یا شروع‌شده ثبت شود.',1);
- SVBUSY=true;button.disabled=true;
+ const formStillCurrent=()=>button.isConnected&&$('#sh1')?.classList.contains('on')&&S.me?.id===userId&&shiftFormPharmacy()===pharmacy&&S.ms.some(m=>m.pharmacy_id===pharmacy&&!m.ended_at)&&(!editId||canResubmitShift(editing));
+ SVBUSY=true;button.disabled=true;if(pharmacyField)pharmacyField.disabled=true;
  try{
-  if(!editId&&!membershipPh(pharmacy)?.owner_id&&S.me.role==='pharmacist'&&!substitute.trim()){
+  if(!editId&&!membership.pharmacies.owner_id&&S.me.role==='pharmacist'&&!substitute.trim()){
    const draft={p_pharmacy:pharmacy,p_date:date,p_gdate:gdate,p_start:start,p_end:end,p_substitute:'',p_note:note,planned,mode,value};
    const operation=enqueuePrivateShift(draft);
    closeSheet(1);home();msg(navigator.onLine?'شیفت در صف ثبت قرار گرفت':'شیفت ذخیره شد؛ در انتظار اینترنت');
@@ -1579,7 +1869,7 @@ async function saveShift(button){
   const draft={pharmacy_id:pharmacy,shift_gdate:gdate,start_time:start,end_time:end};
   const range=shiftInterval(draft);
   const overlaps=(await existingShiftIntervals([draft])).filter(s=>intervalsOverlap(range,s));
-  if(!button.isConnected||!$('#sh1')?.classList.contains('on')||S.cur!==pharmacy)return;
+  if(!formStillCurrent())return;
   const same=overlaps.filter(s=>s.pharmacy_id===pharmacy);
   if(same.some(s=>s.start===range.start))return msg('این شیفت (همین تاریخ و ساعت شروع) قبلاً ثبت شده است',1);
   if(same.length)return msg('این شیفت با یک شیفت دیگر در همین داروخانه هم‌پوشانی دارد',1);
@@ -1587,7 +1877,7 @@ async function saveShift(button){
   if(other){
    const label=esc(phNm(other.pharmacy_id)||'داروخانهٔ دیگر');
    const approved=await confirmShiftWarning(`این شیفت با شیفت ${esc(jd(other.shift_date))}، <bdi dir="ltr">${esc(other.start_time.slice(0,5))}–${esc(other.end_time.slice(0,5))}</bdi> در «${label}» هم‌پوشانی دارد.`);
-   if(!approved||!button.isConnected||!$('#sh1')?.classList.contains('on')||S.cur!==pharmacy)return;
+   if(!approved||!formStillCurrent())return;
   }
   const params={p_pharmacy:pharmacy,p_date:date,p_gdate:gdate,p_start:start,p_end:end,p_substitute:substitute,p_note:note};
   const r=editId?await sb.rpc('phase1_save_legacy_shift',{...params,p_id:editId,p_mode:lockedRate?'hourly':mode,p_value:value,p_planned:false}):await registerPharmacyShift(params,planned,lockedRate?'hourly':mode,value,!!lockedRate);
@@ -1596,12 +1886,12 @@ async function saveShift(button){
   await loadShifts();
   if(substitute.trim()){
    if(planned)await syncSubNames();
-   else{const saved=S.shifts.find(x=>x.id==r.data);if(saved)await autoOwed([saved])}
+   else{const saved=S.shifts.concat(S.calAll||[]).find(x=>x.pharmacy_id===pharmacy&&x.id==r.data);if(saved)await autoOwed([saved])}
   }
   home();
-  msg(editId?'شیفت اصلاح و مجدداً برای تأیید ارسال شد':planned?(future&&!requestedPlan?'این شیفت برای آینده بود؛ به «شیفت‌های آینده» منتقل شد':'برنامه‌ی شیفت ثبت شد'):curP().owner_id?'شیفت ثبت شد و در انتظار تأیید مؤسس است':'شیفت ثبت شد');
+  msg(editId?'شیفت اصلاح و مجدداً برای تأیید ارسال شد':planned?(future&&!requestedPlan?'این شیفت برای آینده بود؛ به «شیفت‌های آینده» منتقل شد':'برنامه‌ی شیفت ثبت شد'):membership.pharmacies.owner_id?'شیفت ثبت شد و در انتظار تأیید مؤسس است':'شیفت ثبت شد');
  }catch(e){fail(e)}
- finally{SVBUSY=false;button.disabled=false}
+ finally{SVBUSY=false;button.disabled=false;if(pharmacyField)pharmacyField.disabled=false}
 }
 
 // ---------- لیست شیفت‌ها ----------
@@ -1686,17 +1976,20 @@ function calChips(M){if(!M.multi)return'';const h=calHid(),ms=calPhs();if(ms.len
 function calDots(arr,multi){if(!multi||!arr)return'';const ix=q=>S.ms.findIndex(m=>m.pharmacy_id==q),ids=[...new Set(arr.map(s=>s.calendar_key||s.pharmacy_id))].sort((a,b)=>ix(a)-ix(b));if(!ids.length)return'';
  return `<span class="cdt">${ids.slice(0,3).map(i=>`<u data-p="${i}" style="background:${phCol(i)}"></u>`).join('')}${ids.length>3?'<em>+</em>':''}</span>`}
 function calendarDayGrid(offset,days){return ['ش','ی','د','س','چ','پ','ج'].map(x=>`<div class="h">${x}</div>`).join('')+'<div></div>'.repeat(offset)+days.map(d=>`<div class="d ${d.cls||''}" ${d.attrs||''}>${pn(d.day)}${d.mark||''}</div>`).join('');}
-function calendarFrame({title,month,year,cells,previous,next,extra='',legend=''}){
+function calendarFrame({title,month,year,cells,previous,next,extra='',legend='',monthSummary=''}){
  const arrow=(path,attrs,label)=>`<button type="button" ${attrs} aria-label="${label}" style="display:flex;align-items:center"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg></button>`;
- return `<div class="ml">${esc(title)}</div>${extra}<div class="cn">${arrow('M9 6l6 6-6 6',previous,'ماه قبل')}<b>${esc(month)} <span class="yr">${pn(year)}</span></b>${arrow('M15 6l-6 6 6 6',next,'ماه بعد')}</div><div class="cal">${cells}</div><div class="cg">${legend}</div>`;
+ const heading=`<b>${esc(month)} <span class="yr">${pn(year)}</span></b>`;
+ return `<div class="ml">${esc(title)}</div>${extra}<div class="cn">${arrow('M9 6l6 6-6 6',previous,'ماه قبل')}${monthSummary?`<div class="calendar-month-heading">${heading}<small class="mu">${esc(monthSummary)}</small></div>`:heading}${arrow('M15 6l-6 6 6 6',next,'ماه بعد')}</div><div class="cal">${cells}</div><div class="cg">${legend}</div>`;
 }
 function calCard(list0,mine){const M=calSrc(list0,mine),list=M.list;const t=tj(),c=S.cm||[t[0],t[1]],k=`${c[0]}/${pad(c[1])}/`,g=j2g(c[0],c[1],1),n2=c[1]==12?j2g(c[0]+1,1,1):j2g(c[0],c[1]+1,1),
  D0=new Date(g[0],g[1]-1,g[2]),n=Math.round((new Date(n2[0],n2[1]-1,n2[2])-D0)/864e5),wd=(D0.getDay()+1)%7,rk={p:3,c:2,s:1,n:0,'':-1},st={},by={};
- list.filter(s=>s.status!='voided'&&s.status!='rejected'&&s.shift_date.startsWith(k)).forEach(s=>{const d=+s.shift_date.split('/')[2];let x=calSt(s);if(!M.single&&x!='n')x='';(by[d]=by[d]||[]).push(s);if(st[d]==null||rk[x]>rk[st[d]])st[d]=x});
+ const monthShifts=list.filter(s=>s.status!=='voided'&&s.status!=='rejected'&&!s.financial_voided&&s.shift_date?.startsWith(k));
+ const monthSummary=`${pn(monthShifts.length)} شیفت · ${fh(monthShifts.reduce((total,s)=>total+(Number(s.hours)||0),0))}`;
+ monthShifts.forEach(s=>{const d=+s.shift_date.split('/')[2];let x=calSt(s);if(!M.single&&x!='n')x='';(by[d]=by[d]||[]).push(s);if(st[d]==null||rk[x]>rk[st[d]])st[d]=x});
  const cells=calendarDayGrid(wd,Array.from({length:n},(_,i)=>{const d=i+1;return {day:d,cls:`${st[d]||''} ${S.cd==d?'sel':''} ${(c[0]==t[0]&&c[1]==t[1]&&d==t[2])?'tdy':''} ${(c[0]<t[0]||(c[0]==t[0]&&(c[1]<t[1]||(c[1]==t[1]&&d<t[2]))))?'pst':''}`,attrs:`onclick="calPick(${d})"`,mark:calDots(by[d],M.multi)}}));
  const tm=x=>x?String(x).slice(0,5):'',sel=S.cd&&by[S.cd]?`<div class="dls"><div class="dh">${pn(S.cd)} ${MN[c[1]-1]}</div>${by[S.cd].slice().sort((a,b)=>tm(b.start_time).localeCompare(tm(a.start_time))).map(s=>{const t1=tm(s.start_time),t2=tm(s.end_time),tt=t1&&t2?` · ${t1}–${t2}`:'';return `<div class="dr"><div class="dm"><b class="dn">${M.multi?`<i class="pdt" data-p="${s.calendar_key||s.pharmacy_id}" style="background:${phCol(s.calendar_key||s.pharmacy_id)}"></i>${esc(s.planning||s.incoming?s.pharmacy_name||'جایگزینی دریافتی':phNm(s.pharmacy_id))}`:esc(s.incoming?s.pharmacy_name||'جایگزینی دریافتی':s.pharmacist_name)}</b><small class="mu">${M.multi?esc(s.pharmacist_name)+' · ':''}${fh(s.hours)}${tt}</small></div><div class="dv"><b>${fmt(s.amount)}</b><span class="b ${s.status}">${s.planning?planningLabel(s):ST[s.status]}</span></div></div>`}).join('')}</div>`:'';
  const legend=`${M.single?`<span><i class="lg" style="--c:var(--wa)"></i>در انتظار تأیید</span><span><i class="lg" style="--c:var(--bl,#2b6fd6)"></i>تأییدشده</span><span><i class="lg" style="--c:var(--ok)"></i>تسویه‌شده</span>`:''}<span><i style="border:2px dashed var(--pr);width:6px;height:6px"></i>برنامه‌ریزی‌شده</span>`;
- return `<div class="card">${calendarFrame({title:'تقویم شیفت‌ها',month:MN[c[1]-1],year:c[0],cells,previous:'onclick="calMove(-1)"',next:'onclick="calMove(1)"',extra:calChips(M),legend})}${M.single?'':`<p class="mu" style="font-size:12px;margin:8px 2px 0;line-height:1.9">برای دیدن وضعیت شیفت‌ها (در انتظار تأیید، تأییدشده، تسویه‌شده) یک داروخانه را انتخاب کن.</p>`}${S.planningCalendarError?'<p class="mu">نوبت‌های برنامه جدید بارگذاری نشدند.</p>':''}${sel}</div>`}
+ return `<div class="card">${calendarFrame({title:'تقویم شیفت‌ها',month:MN[c[1]-1],year:c[0],cells,previous:'onclick="calMove(-1)"',next:'onclick="calMove(1)"',extra:calChips(M),legend,monthSummary})}${M.single?'':`<p class="mu" style="font-size:12px;margin:8px 2px 0;line-height:1.9">برای دیدن وضعیت شیفت‌ها (در انتظار تأیید، تأییدشده، تسویه‌شده) یک داروخانه را انتخاب کن.</p>`}${S.planningCalendarError?'<p class="mu">نوبت‌های برنامه جدید بارگذاری نشدند.</p>':''}${sel}</div>`}
 const sfl=[['all','همه'],['pending','در انتظار تأیید'],['confirmed','تأییدشده'],['settled','تسویه‌شده'],['rejected','ردشده و ابطال‌شده']];
 function shF(s){const f=S.sf||'all';return f=='all'||(f=='settled'?shSt(s)=='s':f=='confirmed'?shSt(s)=='c':f=='rejected'?(s.status=='rejected'||s.status=='voided'||s.financial_voided):s.status=='pending')}
 const todK=()=>{const x=tj();return `${x[0]}/${pad(x[1])}/${pad(x[2])}`};
@@ -2543,15 +2836,26 @@ async function xl(){
 
 // ---------- ثبت گروهی شیفت‌ها از متن (نوت، تلگرام، پیام…) ----------
 const impCard=()=>`<div class="np">
- <p class="mu" style="margin-top:-4px">متن شیفت‌ها را از نوت (یا هر جای دیگر) بچسبانید. هر مدل نوشتنی را تشخیص می‌دهم؛ اگر نرخ، داروخانه یا اسمی مشخص نبود، قبل از ثبت از شما می‌پرسم.</p>
- <div class="gc shift-import-text"><label for="i_t" class="mu">متن شیفت‌ها</label><textarea id="i_t" rows="6"></textarea></div>
- <div class="gc"><label class="srow"><span class="k">ضرب نرخ در</span><input id="i_k" value="1" size="7" dir="ltr" inputmode="decimal"></label></div>
+ <p class="mu" style="margin-top:-4px">متن شیفت‌ها را از نوت (یا هر جای دیگر) بچسبانید. مبلغ‌های بدون واحد با واحد انتخابی برنامه محاسبه می‌شوند. عدد کوتاه مثل ۵۰۰ برای نرخ ساعتی یعنی ۵۰۰ هزار تومان. پیش از ثبت، مبلغ و داروخانه را بررسی کنید.</p>
+ <div class="gc shift-import-text"><label for="i_t" class="mu">متن شیفت‌ها</label><textarea id="i_t" oninput="invalidateImport()" rows="6"></textarea></div>
+ <div class="gc"><label class="srow"><span class="k">ضرب نرخ در</span><input id="i_k" oninput="invalidateImport()" value="1" size="7" dir="ltr" inputmode="decimal"></label></div>
  <button type="button" class="p wide" onclick="impParse()">تحلیل متن</button><div id="i_p"></div></div>`;
 let IMD=new Set();
-async function impDup(){IMD=new Set();const add=x=>{if(x.status!='voided'&&x.status!='rejected')IMD.add(x.pharmacy_id+'|'+x.shift_date+'|'+x.start_time)};
- try{const r=await fetchAll(()=>sb.from('shifts').select('pharmacy_id,shift_date,start_time,status').eq('pharmacist_id',S.me.id).order('id'));if(!r.error)r.data.forEach(add)}catch(e){}
- (S.shifts||[]).concat(S.plan||[]).forEach(x=>{if(x.pharmacist_id==S.me.id)add({...x,pharmacy_id:S.cur})})}
-let IMA={rm:'',rv:'',ph:'',phn:'',u:{}},IMK=1,IMC={},IMSK=0;
+const importKey=(ph,date,time)=>ph+'|'+fa(date)+'|'+String(time).slice(0,5);
+let importRevision=0;
+function invalidateImport(){importRevision++;IM=[];$('#i_p').textContent='';}
+async function impDup(uid,revision){
+ const found=new Set();
+ try{
+  const result=await fetchAll(()=>sb.from('shifts').select('pharmacy_id,shift_date,start_time,status').eq('pharmacist_id',uid).order('id'));
+  if(result.error||!Array.isArray(result.data))return false;
+  for(const x of result.data)if(!['voided','rejected'].includes(x.status))found.add(importKey(x.pharmacy_id,x.shift_date,x.start_time));
+ }catch{return false}
+ if(S.me?.id!==uid||revision!==importRevision)return false;
+ IMD=found;
+ return true;
+}
+let IMA={rm:'',rv:'',ph:'',u:{}},IMK=1,IMC={},IMSK=0;
 const IMWK={'یک':0,'دو':1,'سه':2,'چهار':3,'پنج':4},IMWN=['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'],IMWR=/(?:(یک|دو|سه|چهار|پنج)[\s\u200c]*)?شنبه|جمعه/;
 const imN=s=>fa(s||'').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\u200e\u200f]/g,' ').replace(/[\u064B-\u065F\u0640]/g,'').replace(/[ \t]+/g,' ').trim();
 const imT=s=>' '+imN(s).toLowerCase()+' ',imK=s=>imT(s).replace(/ (دکتر|خانم|آقای|آقا|جناب|سرکار|مهندس) /g,' ').replace(/\s+/g,' ').trim();
@@ -2564,11 +2868,12 @@ function impDate(s){let r=s,j=null,wd=null,m;const w=r.match(IMWR);
  else if(m=r.match(/(^|[^\d\/:])(\d{1,2})\/(\d{1,2})(?![\d\/:])/)){if(+m[2]<=12&&+m[3]<=31){j=[0,+m[2],+m[3]];r=r.replace(m[0],m[1]+' ')}}
  if(!j)return{j:null,wd,r};
  let[y,mo,d]=j,warn='';if(mo<1||mo>12||d<1||d>imMD(mo))return{j:null,wd,r,bad:1};
- if(!y){y=tj()[0];if(wd!=null&&imWd(y,mo,d)!=wd)warn='روز هفته با تاریخ نمی‌خواند'}
- else if(wd!=null&&imWd(y,mo,d)!=wd)warn='روز هفته با تاریخ نمی‌خواند';
+ if(!y)y=tj()[0];
+ if(d>jalaliMonthDays(y,mo))return{j:null,wd,r,bad:1};
+ if(wd!=null&&imWd(y,mo,d)!=wd)warn='روز هفته با تاریخ نمی‌خواند';
  return{j:[y,mo,d],wd,warn,r}}
 function impTime(s){const m=s.match(/(\d{1,2})(?:[:٫.](\d{2}))?\s*(?:تا|الی|-|–|—|to)\s*(\d{1,2})(?:[:٫.](\d{2}))?/);
- if(!m)return{r:s};const a=+m[1],b=m[2]?+m[2]:0,c=+m[3],d=m[4]?+m[4]:0;if(a>24||c>24||b>59||d>59)return{r:s};
+ if(!m)return{r:s};const a=+m[1],b=m[2]?+m[2]:0,c=+m[3],d=m[4]?+m[4]:0;if(a>=24||c>24||(c===24&&d!==0)||b>59||d>59||a===c%24&&b===d)return{r:s};
  return{s:pad(a%24)+':'+pad(b),e:pad(c%24)+':'+pad(d),r:s.replace(m[0],' ')}}
 function impRate(s,dm){let r=s,mode=dm||'';
  if(/ساعتی|هر\s*ساعت|ساعته|به\s*ازای\s*ساعت|در\s*ساعت/.test(r))mode='hourly';else if(/(^|\s)(کل|مبلغ|جمع|یکجا|شیفتی)(\s|$)/.test(r))mode='total';
@@ -2591,11 +2896,18 @@ const imPhs=()=>(S.ms||[]).filter(m=>!m.ended_at&&m.pharmacies);
 const imPhn=n=>imT(n).replace(/ (داروخانه|داروخونه|دارخونه) /g,' ').replace(/\s+/g,' ').trim();
 function imRes(l){if(!l)return{t:'none'};const oth=imKnown().filter(n=>imSub(l.text,n)),me=imMe(l.text);
  if(me&&!oth.length)return{t:'me'};if(me)return{t:'ask',pre:''};
- const pm=imPhs().find(m=>{const a=imPhn(m.pharmacies.name),b=imPhn(l.text);return a&&b&&(a.includes(b)||b.includes(a))});
+ const matches=imPhs().filter(m=>{const a=imPhn(m.pharmacies.name),b=imPhn(l.text);return a&&b&&(a.includes(b)||b.includes(a))});
+ if(matches.length>1&&l.kind!='person')return{t:'ask',pre:''};
+ const pm=matches[0];
  if(pm&&l.kind!='person')return{t:'ph',id:pm.pharmacy_id};
  if(l.kind=='person')return{t:'sub',name:l.text};
  return{t:'ask',pre:oth.length?'sub':''}}
-async function impParse(){const raw=fa($('#i_t').value).replace(/\r/g,''),k=Number($('#i_k').value)||1,lab=/تاریخ\s*[:：]/.test(raw);let its=[],skip=0;IMK=k;IMC={};IMA={rm:'',rv:'',ph:S.cur,phn:'',u:{}};
+async function impParse(){
+ if(IMBUSY)return;
+ const uid=S.me.id,revision=++importRevision,host=$('#i_p');
+ host.textContent='';
+ const raw=fa($('#i_t').value).replace(/\r/g,''),k=Number(fa($('#i_k').value).replace('٫','.')),lab=/تاریخ\s*[:：]/.test(raw);if(!Number.isFinite(k)||k<=0)return msg('ضریب نرخ باید عددی بزرگ‌تر از صفر باشد.',1);
+ let its=[],skip=0;IMK=k;IMC={};IMA={rm:'',rv:'',ph:S.cur,u:{}};
  const build=(src,dd,tt,rr,lb,pl)=>{const o={src:src.trim().slice(0,70),j:dd.j,wd:dd.wd,warn:dd.warn||'',s:tt.s,e:tt.e,rate:rr,lb,pl,err:''};
   if(dd.bad)o.err='تاریخ نامعتبر';else if(!o.j)o.err='تاریخ پیدا نشد';else if(!o.s)o.err='ساعت پیدا نشد';
   if(!o.err){o.h=hrs(o.s,o.e);o.ds=`${o.j[0]}/${pad(o.j[1])}/${pad(o.j[2])}`}return o};
@@ -2607,7 +2919,10 @@ async function impParse(){const raw=fa($('#i_t').value).replace(/\r/g,''),k=Numb
    if(!dd.j&&!tt.s){if(rr.rate&&/نرخ|ساعتی|مبلغ|کل|تومان|ریال|هزار/.test(line)){cR=rr.rate;hR.push(rr.rate);return}const lb=impLabel(rr.r);if(lb&&(lb.kind=='pharmacy'||imRes(lb).t=='ph')){cP=lb;hP.push(lb);return}skip++;return}
    const o=build(line,dd,tt,rr.rate,impLabel(rr.r),null);if(!o.rate)o.rate=cR;o.pl=cP;its.push(o)});
   its.forEach(o=>{if(!o.rate&&hR.length==1)o.rate=hR[0];if(!o.pl&&hP.length==1)o.pl=hP[0]})}
- IM=its;IMSK=skip;await impDup();
+ const checked=await impDup(uid,revision);
+ if(revision!==importRevision||S.me?.id!==uid||host!==$('#i_p'))return;
+ if(!checked){host.textContent='بررسی شیفت‌های قبلی انجام نشد. دوباره «تحلیل متن» را بزنید.';return;}
+ IM=its;IMSK=skip;
  $('#i_p').innerHTML=its.length?`<div id="i_q">${impQHtml(its,lab)}</div><div id="i_tb"></div>`:'<p class="mu">شیفتی در متن پیدا نشد. هر شیفت باید یک تاریخ و ساعت داشته باشد، مثل «یکشنبه ۳ آبان ساعت ۱۷-۲۱:۳۰».</p>';
  if(its.length){segSet($('#seg_rm'),IMA.rm=='hourly'?0:IMA.rm=='total'?1:-1);impTable()}}
 function impRateQ(ok){const box='<div class="gc" style="padding:12px 16px;margin-top:10px">',fs=ok.map(impFin);
@@ -2616,82 +2931,107 @@ function impRateQ(ok){const box='<div class="gc" style="padding:12px 16px;margin
 function impQHtml(its,lab){const ok=its.filter(o=>!o.err),box='<div class="gc" style="padding:12px 16px;margin-top:10px">';let h='';
  const rq=impRateQ(ok);IMA.rqh=rq;h+=`<div id="i_rq">${rq}</div>`;
  const own=imPhs();
- if(ok.some(o=>![o.lb,o.pl].some(l=>l&&imRes(l).t=='ph')))h+=`${box}<b>داروخانه</b><p class="mu" style="margin:6px 0 10px">در متن اسم داروخانه‌ای نبود. شیفت‌ها برای همین داروخانه‌اند؟</p><select id="i_ph" onchange="impAns()" style="width:100%;font:inherit;padding:8px;border-radius:8px">${own.map(m=>`<option value="${m.pharmacy_id}" ${m.pharmacy_id==S.cur?'selected':''}>${m.pharmacy_id==S.cur?'بله، همین: ':''}${esc(m.pharmacies.name)}</option>`).join('')}<option value="__n">نه، داروخانهٔ جدیدی با این اسم بساز…</option></select><input id="i_phn" placeholder="اسم داروخانهٔ جدید (شخصی ساخته می‌شود)" hidden oninput="impAns()" style="width:100%;margin-top:8px;font:inherit;color:var(--tx);background:var(--cd);border:1px solid var(--bd);border-radius:8px;padding:8px"></div>`;
+ if(ok.some(o=>![o.lb,o.pl].some(l=>l&&imRes(l).t=='ph')))h+=`${box}<b>داروخانه</b><p class="mu" style="margin:6px 0 10px">در متن اسم داروخانه‌ای نبود. شیفت‌ها برای همین داروخانه‌اند؟</p><select id="i_ph" onchange="impAns()" style="width:100%;font:inherit;padding:8px;border-radius:8px">${own.map(m=>`<option value="${m.pharmacy_id}" ${m.pharmacy_id==S.cur?'selected':''}>${m.pharmacy_id==S.cur?'بله، همین: ':''}${esc(m.pharmacies.name)}</option>`).join('')}</select><small>اگر داروخانه در فهرست نیست، ابتدا آن را در «داروخانه‌های من» اضافه کنید.</small></div>`;
  const q={};ok.forEach(o=>[o.lb,o.pl].forEach(l=>{if(!l)return;const r=imRes(l);if(r.t=='ask')q[imK(l.text)]={text:l.text,pre:r.pre}}));
- Object.keys(q).forEach(key=>{const x=q[key],pre=IMA.u[key]=IMA.u[key]||x.pre;h+=`${box}<b>«${esc(x.text)}» چیست؟</b><p class="mu" style="margin:6px 0 10px">این اسم در متن آمده ولی برچسب ندارد. مشخص کنید:</p><select data-k="${esc(key)}" onchange="impAns()" style="width:100%;font:inherit;padding:8px;border-radius:8px"><option value="">انتخاب کنید…</option><option value="me" ${pre=='me'?'selected':''}>خودم هستم (${esc(S.me.full_name)})</option><option value="sub" ${pre=='sub'?'selected':''}>شخص دیگری است (جایگزین)</option>${own.map(m=>`<option value="p:${m.pharmacy_id}">داروخانه: ${esc(m.pharmacies.name)}</option>`).join('')}<option value="new">داروخانهٔ جدید با نام «${esc(x.text)}» بساز</option><option value="ign">نادیده بگیر</option></select></div>`});
+ Object.keys(q).forEach(key=>{const x=q[key],pre=IMA.u[key]=IMA.u[key]||x.pre;h+=`${box}<b>«${esc(x.text)}» چیست؟</b><p class="mu" style="margin:6px 0 10px">این اسم در متن آمده ولی برچسب ندارد. مشخص کنید:</p><select data-k="${esc(key)}" onchange="impAns()" style="width:100%;font:inherit;padding:8px;border-radius:8px"><option value="">انتخاب کنید…</option><option value="me" ${pre=='me'?'selected':''}>خودم هستم (${esc(S.me.full_name)})</option><option value="sub" ${pre=='sub'?'selected':''}>شخص دیگری است (جایگزین)</option>${own.map(m=>`<option value="p:${m.pharmacy_id}">داروخانه: ${esc(m.pharmacies.name)}</option>`).join('')}<option value="ign">نادیده بگیر</option></select></div>`});
  if(!lab&&!ok.some(o=>o.lb))h+=`<p class="mu" style="margin:10px 4px 0">اسم شخصی در متن نبود؛ شیفت‌ها برای «${esc(S.me.full_name)}» ثبت می‌شوند.</p>`;
  return h}
 function impRM(v){IMA.rm=v;segSet($('#seg_rm'),v=='hourly'?0:1);impTable()}
-function impAns(){const a=$('#i_rv'),p=$('#i_ph'),n=$('#i_phn');if(a)IMA.rv=a.value;if(p){IMA.ph=p.value;if(n)slide(n,p.value=='__n')}if(n)IMA.phn=n.value;
+function impAns(){const a=$('#i_rv'),p=$('#i_ph');if(a)IMA.rv=a.value;if(p)IMA.ph=p.value;
  document.querySelectorAll('#i_q select[data-k]').forEach(s=>IMA.u[s.dataset.k]=s.value);
  const rqe=$('#i_rq');if(rqe){const hh=impRateQ(IM.filter(o=>!o.err));if(hh!=IMA.rqh){IMA.rqh=hh;rqe.innerHTML=hh;segSet($('#seg_rm'),IMA.rm=='hourly'?0:IMA.rm=='total'?1:-1);const iv=$('#i_rv');if(iv)iv.value=IMA.rv}}
  impTable()}
-function impConv(r,mode){let v=r.unit=='r'?r.n:r.unit=='t'?r.n*10:(r.n<(mode=='total'?100000:1000)?r.n*10000:r.n*10);return Math.round(v*IMK)}
-function impFin(o){const A=IMA,f={sub:'',phid:A.ph=='__n'?null:(A.ph||S.cur),note:'',pend:0,newKey:'',newName:''};if(A.ph=='__n'){const nn=A.phn.trim();if(nn){f.newKey=imK(nn);f.newName=nn}}if(o.err)return o.f=f;
- [o.pl,o.lb].forEach(l=>{if(!l)return;let r=imRes(l);if(r.t=='ask'){const a=A.u[imK(l.text)]||'';if(!a){f.pend=1;return}r=a=='me'?{t:'me'}:a=='sub'?{t:'sub',name:l.text}:a=='new'?{t:'new',name:l.text}:a[0]=='p'&&a[1]==':'?{t:'ph',id:a.slice(2)}:{t:'none'}}
-  if(r.t=='sub')f.sub=r.name;else if(r.t=='ph'){f.phid=r.id;f.newKey='';f.newName=''}else if(r.t=='new'){f.phid=null;f.newKey=imK(r.name);f.newName=r.name}});
- if(!f.phid&&!f.newKey)f.pend=1;
+function impConv(r,mode){
+ const value=r.unit==='r'?r.n:r.unit==='t'?r.n*10:rateI(r.n,mode);
+ return Math.round(value*IMK);
+}
+function impFin(o){const A=IMA,f={sub:'',phid:A.ph||S.cur,pend:0};if(o.err)return o.f=f;
+ [o.pl,o.lb].forEach(l=>{if(!l)return;let r=imRes(l);if(r.t=='ask'){const a=A.u[imK(l.text)]||'';if(!a){f.pend=1;return}r=a=='me'?{t:'me'}:a=='sub'?{t:'sub',name:l.text}:a[0]=='p'&&a[1]==':'?{t:'ph',id:a.slice(2)}:{t:'none'}}
+  if(r.t=='sub')f.sub=r.name;else if(r.t=='ph')f.phid=r.id;});
+ if(!imPhs().some(m=>m.pharmacy_id===f.phid))f.pend=1;
  const rateDay=o.j?j2g(...o.j).map(pad).join('-'):undefined;
  const PR=f.phid?phRate(f.phid,rateDay):0,PL=f.phid&&phLock(f.phid,rateDay);f.rateMissing=!!(PL&&!PR);if(f.rateMissing)f.pend=1;let mode,v=0;f.rl=0;
  if(PL||(PR&&!o.rate)){mode='hourly';v=PR;f.rl=PL?2:1}
  else{mode=o.rate?(o.rate.mode||A.rm):A.rm;if(!mode)f.pend=1;else if(o.rate)v=impConv(o.rate,mode);else if(A.rv)v=rateI(A.rv,mode);else f.pend=1}
  f.mode=mode;
  f.v=v;f.hr=mode=='total'?Math.round(v/(o.h||1)):v;f.tot=mode=='total'?v:Math.round(v*o.h);
- f.dup=!!f.phid&&IMD.has(f.phid+'|'+o.ds+'|'+o.s);return o.f=f}
+ if(!Number.isSafeInteger(v)||v<1||!Number.isSafeInteger(f.tot)||f.tot<1)f.pend=1;
+ f.dup=!!f.phid&&IMD.has(importKey(f.phid,o.ds,o.s));return o.f=f}
 function impTk(i,c){IMC[i]=c;impSum()}
 function impSum(){const n=IM.filter((o,i)=>!o.err&&!o.f.pend&&(IMC[i]!==undefined?IMC[i]:!o.f.dup)).length,e=$('#i_n');if(e)e.textContent=n+' مورد آمادهٔ ثبت'}
 function impTable(){IM.forEach(impFin);const nm=m=>{const p=(S.ms||[]).find(x=>x.pharmacy_id==m);return p&&p.pharmacies?p.pharmacies.name:'—'};
  $('#i_tb').innerHTML=`<div class="tw" style="margin-top:10px"><table><tr><th></th><th>تاریخ</th><th>ساعت</th><th>مدت</th><th>داروخانه</th><th>نرخ ساعتی (${RL()})</th><th>مبلغ شیفت</th><th>جایگزین</th><th></th></tr>
- ${IM.map((o,i)=>o.err?`<tr><td></td><td colspan="7" class="mu">${esc(o.src)}</td><td style="color:var(--er)">${o.err}</td></tr>`
- :`<tr><td><input type="checkbox" class="ick" value="${i}" ${o.f.pend?'disabled':''} ${!o.f.pend&&(IMC[i]!==undefined?IMC[i]:!o.f.dup)?'checked':''} onchange="impTk(${i},this.checked)"></td><td>${o.wd!=null||o.j?IMWN[imWd(...o.j)]+' ':''}${o.ds}${o.warn?`<br><small style="color:var(--wa)">${o.warn}</small>`:''}</td><td>${o.s}–${o.e}</td><td>${o.h}</td><td>${o.f.newName?`<b>${esc(o.f.newName)}</b><br><small style="color:var(--wa)">داروخانهٔ جدید</small>`:esc(nm(o.f.phid))}</td><td>${o.f.pend?'—':fmt(o.f.hr)}</td><td>${o.f.pend?'—':fmt(o.f.tot)}</td><td>${esc(o.f.sub||'—')}</td><td style="color:var(--wa)">${o.f.rateMissing?'نرخ توافقی برای این تاریخ ثبت نشده':o.f.pend?'پاسخ لازم':o.f.dup?'تکراری':o.f.rl==2&&o.rate?'نرخ متن نادیده شد؛ نرخ ثابت داروخانه':o.f.rl?'نرخ ثابت داروخانه':''}</td></tr>`).join('')}</table></div>
+ ${IM.map((o,i)=>o.err?`<tr><td></td><td colspan="7" class="mu">${esc(o.src)}</td><td style="color:var(--er)">${esc(o.err)}</td></tr>`
+ :`<tr><td><input type="checkbox" class="ick" value="${i}" ${o.f.pend?'disabled':''} ${!o.f.pend&&(IMC[i]!==undefined?IMC[i]:!o.f.dup)?'checked':''} onchange="impTk(${i},this.checked)"></td><td>${o.wd!=null||o.j?IMWN[imWd(...o.j)]+' ':''}${o.ds}${o.warn?`<br><small style="color:var(--wa)">${esc(o.warn)}</small>`:''}</td><td>${o.s}–${o.e}</td><td>${o.h}</td><td>${esc(nm(o.f.phid))}</td><td>${o.f.pend?'—':fmt(o.f.hr)}</td><td>${o.f.pend?'—':fmt(o.f.tot)}</td><td>${esc(o.f.sub||'—')}</td><td style="color:var(--wa)">${o.f.rateMissing?'نرخ توافقی برای این تاریخ ثبت نشده':o.f.pend?'پاسخ لازم':o.f.dup?'تکراری':o.f.rl==2&&o.rate?'نرخ متن نادیده شد؛ نرخ ثابت داروخانه':o.f.rl?'نرخ ثابت داروخانه':''}</td></tr>`).join('')}</table></div>
  ${IMSK?`<p class="mu" style="margin:8px 4px 0;font-size:13px">${pn(IMSK)} خط بدون شیفت (مثل روزهای خالی) نادیده گرفته شد.</p>`:''}
  <p><button class="p" onclick="impSave()">ثبت شیفت‌های انتخاب‌شده</button> <span class="mu" id="i_n"></span></p>`;impSum()}
 let IMBUSY=false;
-function impSave(){if(IMBUSY)return;const sel=[...document.querySelectorAll('.ick:checked')].map(x=>+x.value),nw={};
- sel.forEach(i=>{const f=IM[i].f;if(f.newKey)nw[f.newKey]=f.newName});const ks=Object.keys(nw);
- if(ks.length)return askYes('افزودن داروخانه',`این داروخانه‌ها با همین اسم‌ها ساخته می‌شوند (شخصی و فقط برای شما): <b>${ks.map(k=>esc(nw[k])).join('، ')}</b>. بعد از ثبت می‌توانید اطلاعاتشان را از پروفایل کامل کنید.`,'تأیید و ثبت',()=>impRun(sel,nw));
- impRun(sel,nw)}
-async function impRun(sel,nw){
+function impSave(){
+ const selected=[...document.querySelectorAll('#i_tb .ick:checked')].map(x=>+x.value);
+ if(!selected.length)return msg('حداقل یک شیفت را انتخاب کنید.',1);
+ return impRun(selected);
+}
+async function impRun(sel){
  if(IMBUSY||!sel.length)return;
+ const uid=S.me.id,revision=importRevision,host=$('#i_p');
+ const current=()=>!!host&&S.me?.id===uid&&revision===importRevision&&host===$('#i_p')&&$('#sh1')?.classList.contains('on');
+ if(!current())return;
  IMBUSY=true;
- const btn=document.querySelector('button[onclick="impSave()"]'),caption=btn?.textContent;
- if(btn){btn.disabled=true;btn.classList.add('ps-loading');btn.setAttribute('aria-busy','true')}
+ const form=host.closest('.np'),controls=[...form.querySelectorAll('input,select,textarea,button')].filter(el=>!el.disabled);
+ controls.forEach(el=>el.disabled=true);
+ let ok=0,bad=0,skip=0;
  try{
   const drafts=sel.map(i=>{
    const o=IM[i],f=o.f,[gy,gm,gd]=j2g(...o.j);
-   const draft={o,f,pharmacy_id:f.newKey?'new:'+f.newKey:f.phid,shift_gdate:`${gy}-${pad(gm)}-${pad(gd)}`,start_time:o.s,end_time:o.e};
+   const draft={o,f,pharmacy_id:f.phid,shift_gdate:`${gy}-${pad(gm)}-${pad(gd)}`,start_time:o.s,end_time:o.e};
    return {...draft,...shiftInterval(draft)};
   });
+  if(drafts.some(d=>d.f.pend||!imPhs().some(m=>m.pharmacy_id===d.pharmacy_id)))return msg('داروخانه و مبلغ شیفت‌ها را بررسی کنید.',1);
   if(drafts.some(d=>shiftOutsideHours(d.pharmacy_id,d.shift_gdate,d.start_time,d.end_time))&&!await confirmShiftWarning('بخشی از شیفت‌های انتخاب‌شده خارج از ساعات کاری داروخانه است.','ساعات کاری داروخانه','ادامهٔ ثبت'))return;
   const existing=await existingShiftIntervals(drafts);
+  if(!current())return;
   let hasCross=false;
   for(const draft of drafts){
-   if(existing.some(s=>s.pharmacy_id!==draft.pharmacy_id&&intervalsOverlap(draft,s)))hasCross=true;
+   const overlap=existing.filter(s=>intervalsOverlap(draft,s));
+   if(overlap.some(s=>s.pharmacy_id===draft.pharmacy_id&&s.start===draft.start&&
+    (s.end!==draft.end||(s.f&&(s.f.mode!==draft.f.mode||s.f.v!==draft.f.v||s.f.sub!==draft.f.sub))))){
+    return msg('در تاریخ '+fdg(draft.o.ds)+' دو شیفت با ساعت شروع یکسان و مشخصات متفاوت دارید. اطلاعات را بررسی کنید.',1);
+   }
+   if(overlap.some(s=>s.pharmacy_id===draft.pharmacy_id&&s.start!==draft.start)){
+    return msg('در تاریخ '+fdg(draft.o.ds)+' دو شیفت در یک داروخانه هم‌پوشانی دارند. ساعت‌ها را بررسی کنید.',1);
+   }
+   if(overlap.some(s=>s.pharmacy_id!==draft.pharmacy_id))hasCross=true;
    existing.push(draft);
   }
   if(hasCross&&!await confirmShiftWarning('بعضی از شیفت‌های انتخاب‌شده با شیفت‌های داروخانه‌های دیگر هم‌پوشانی دارند.'))return;
-  if(btn&&(!btn.isConnected||!$('#sh1')?.classList.contains('on')))return;
-  let ok=0,bad=0,skip=0,last='';const failed=[];
-  const ids={},made=[];
-  if(Object.keys(nw).length)return msg('ابتدا داروخانه‌های جدید را با ساعات کاری و نرخ پایه بسازید؛ سپس فایل را دوباره تطبیق دهید.',1);
-  await impDup();
+  if(!current())return;
+  if(!await impDup(uid,revision))return msg('بررسی شیفت‌های قبلی انجام نشد. شیفتی ارسال نشد.',1);
+  const failed=[];
   for(const {o,f,shift_gdate} of drafts){
-   const ph=f.newKey?ids[f.newKey]:f.phid;
-   if(!ph){bad++;continue}
-   const dk=ph+'|'+o.ds+'|'+o.s;
+   if(!current())return;
+   const ph=f.phid,dk=importKey(ph,o.ds,o.s);
    if(IMD.has(dk)){skip++;continue}
    const r=await registerPharmacyShift({p_pharmacy:ph,p_date:o.ds,p_gdate:shift_gdate,p_start:o.s,p_end:o.e,p_substitute:f.sub,p_note:''},false,f.mode,f.v,f.rl===2);
-   if(r.error){bad++;last=r.error.message==='agreement_rate_required'?'نرخ توافقی برای این تاریخ ثبت نشده است':r.error.message;failed.push(o);o.warn=last}
-   else{ok++;IMD.add(dk)}
+   if(!current())return;
+   if(r.error){
+    bad++;failed.push(o);
+    o.warn=r.error.message==='agreement_rate_required'?'نرخ توافقی برای این تاریخ ثبت نشده است':'ثبت این ردیف تأیید نشد';
+    if(!r.error.code||r.status===0||r.status===401||r.status===429||r.status>=500)throw r.error;
+   }else{ok++;IMD.add(dk)}
   }
-  if(made.length)await loadMs();else await loadShifts();
-  await syncSubNames();if(bad){IM=failed;IMC={};impTable()}else{IM=[];home();}
-  const summary=`${ok} شیفت ثبت شد`+(skip?`، ${skip} مورد تکراری ردشد`:'')+(bad?`، ${bad} مورد خطا داد: ${last}`:'');
-  msg(summary+(made.length?`. داروخانهٔ ${made.map(n=>'«'+n+'»').join('، ')} ساخته شد.`:''),bad&&!ok);
- }catch(e){fail(e)}
- finally{IMBUSY=false;if(btn){btn.disabled=false;btn.classList.remove('ps-loading');btn.removeAttribute('aria-busy');btn.textContent=caption}}
+  await loadShifts();
+  if(!current())return;
+  await syncSubNames();
+  if(!current())return;
+  IM=failed;IMC={};
+  if(bad)impTable();else{host.textContent='';home();}
+  msg(pn(ok)+' شیفت ثبت شد'+(skip?'، '+pn(skip)+' تکراری بود':'')+(bad?'، '+pn(bad)+' مورد نیاز به بررسی دارد':''),bad&&!ok);
+ }catch(e){
+  if(current()){
+   host.textContent='ثبت گروهی متوقف شد. ثبت '+pn(ok)+' شیفت تأیید شد. برای بررسی موارد باقی‌مانده، دوباره «تحلیل متن» را بزنید.';
+  }
+ }finally{IMBUSY=false;controls.forEach(el=>el.disabled=false)}
 }
-
 // ================= بخش ۴ =================
 let MB=[];
 async function loadMb(){MB=[];if(!S.cur)return;
@@ -2731,24 +3071,91 @@ async function productSample(event,ms){
  productSamples.add(key);
  try{await sb.rpc('ps_product_sample',{p_event:event,p_bucket:bucket})}catch(_){}
 }
-function supportTicketOpen(){
- openSheet('ثبت تیکت پشتیبانی',`<div class="support-ticket-form"><p class="mu support-form-intro">موضوع و شرح مشکل را وارد کنید تا پشتیبانی بتواند آن را بررسی کند.</p><div class="card support-ticket-fields">
- <label for="ticket_subject">موضوع<input id="ticket_subject" maxlength="120" placeholder="مثلاً مشکل ثبت شیفت" required></label>
- <label for="ticket_body">شرح مشکل<textarea id="ticket_body" maxlength="2000" rows="5" placeholder="چه اتفاقی افتاد؟" required></textarea></label>
- </div><p class="mu support-privacy">رمز عبور، شماره کارت یا اطلاعات بانکی را وارد نکنید.</p><button type="button" class="p support-submit" onclick="supportTicketSend(this)">ثبت تیکت</button></div>`,3)
+let ticketHistoryRequest=0;
+const PRIVACY_TICKET_SUBJECT='درخواست حریم خصوصی';
+const BUG_AREAS=['ورود و حساب','خانه و تقویم','داروخانه و همکاری','شیفت و کارکرد','پرداخت و تسویه','گزارش‌ها','پشتیبانی و تنظیمات','سایر'];
+const BUG_FIELDS=[['bug_steps','مراحل بازتولید'],['bug_expected','رفتار مورد انتظار'],['bug_observed','رفتار مشاهده‌شده']];
+const BUG_FIELD_LIMIT=450;
+
+function supportDeviceFamily(ua,touchPoints){
+ if(/iPad|iPhone|iPod/i.test(ua)||(/Macintosh/i.test(ua)&&touchPoints>1))return 'iOS / iPadOS';
+ if(/Android/i.test(ua))return 'Android';
+ if(/Windows/i.test(ua))return 'Windows';
+ if(/Macintosh/i.test(ua))return 'macOS';
+ if(/CrOS/i.test(ua))return 'ChromeOS';
+ if(/Linux/i.test(ua))return 'Linux';
+ return 'نامشخص';
+}
+function supportTechnicalSummary(){
+ return 'نسخهٔ برنامه: '+APPV+'\nدستگاه: '+supportDeviceFamily(navigator.userAgent||'',navigator.maxTouchPoints||0);
+}
+function looksSensitiveBugText(value){
+ const text=value.normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069]/g,'')
+  .replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x660))
+  .replace(/[\u06f0-\u06f9]/g,d=>String(d.charCodeAt(0)-0x6f0));
+ return /(?:https?:\/\/|[a-z0-9.+_-]+@[a-z0-9.-]+\.[a-z]{2,})/i.test(text)
+  || /(?:\bIR[\s-]*(?:\d[\s-]*){24}|\b(?:\d[\s-]*){10,})/i.test(text)
+  || /\b(?:eyJ[\w-]+\.[\w-]+\.[\w-]+|sb_secret_[\w-]+|(?:gh[pousr]_|github_pat_|re_)[\w-]{12,}|Bearer\s+[\w.-]+)\b/i.test(text)
+  || /(?:password|secret|api[_ -]?key|otp|token|رمز(?:\s+عبور)?|کد\s*(?:ورود|تأیید))\s*[:=]\s*\S+/i.test(text);
+}
+function supportBugOpen(){
+ if(!S.me?.id)return;
+ ticketHistoryRequest++;
+ const areas=BUG_AREAS.map((label,index)=>`<option value="${index}">${label}</option>`).join('');
+ const fields=BUG_FIELDS.map(([id,label])=>`<label for="${id}">${label}<textarea id="${id}" maxlength="${BUG_FIELD_LIMIT}" rows="3" required></textarea></label>`).join('');
+ openSheet('گزارش باگ',`<div class="support-ticket-form">
+ <p class="mu support-intro">گزارش در تیکت‌های شما ثبت می‌شود و پاسخ را همان‌جا می‌بینید.</p>
+ <p class="mu support-ticket-text">${esc(supportTechnicalSummary())}</p>
+ <div class="card support-ticket-fields">
+ <label for="bug_area">بخش وقوع خطا<select id="bug_area" required><option value="">انتخاب کنید</option>${areas}</select></label>
+ ${fields}</div>
+ <p class="mu support-privacy">از مثال ساختگی استفاده کنید. نام، نشانی شخصی، پیوند، رمز، کد ورود و اطلاعات مالی را وارد نکنید.</p>
+ <button type="button" class="p support-submit" onclick="supportBugSend(this)">ثبت گزارش</button></div>`,3);
+}
+async function supportBugSend(button){
+ if(button.disabled||!S.me?.id)return;
+ const area=$('#bug_area')?.value;
+ const areaLabel=typeof area==='string'&&/^[0-9]$/.test(area)?BUG_AREAS[Number(area)]:undefined;
+ const values=BUG_FIELDS.map(([id])=>$('#'+id)?.value.trim()||'');
+ if(!areaLabel||values.some(value=>!value))return msg('بخش خطا، مراحل و هر دو نتیجه را کامل کنید.',1);
+ if(values.some(value=>value.length>BUG_FIELD_LIMIT))return msg('هر بخش توضیح حداکثر ۴۵۰ نویسه باشد.',1);
+ if(values.some(looksSensitiveBugText))return msg('پیوند یا اطلاعات حساس احتمالی را حذف کنید و گزارش را با مثال ساختگی بنویسید.',1);
+ const body=[supportTechnicalSummary(),'بخش وقوع خطا: '+areaLabel,
+  ...BUG_FIELDS.map(([,label],index)=>label+':\n'+values[index])].join('\n\n');
+ await submitSupportTicket(button,'گزارش باگ — '+areaLabel,body);
+}
+function supportTicketOpen(kind){
+ if(!S.me?.id)return;
+ ticketHistoryRequest++;
+ const privacy=kind==='privacy';
+ const title=privacy?PRIVACY_TICKET_SUBJECT:'ثبت تیکت پشتیبانی';
+ const intent=privacy
+  ?'درخواست دسترسی، اصلاح یا حذف را مشخص کنید و در صورت نیاز بنویسید به کدام اطلاعات مربوط است. نتیجه در همین تیکت اعلام می‌شود.'
+  :'موضوع و شرح مشکل را وارد کنید تا پشتیبانی بتواند آن را بررسی کند.';
+ const subject=privacy?`value="${PRIVACY_TICKET_SUBJECT}" readonly`:'placeholder="مثلاً مشکل ثبت شیفت"';
+ const hint=privacy?'مثلاً اصلاح شمارهٔ تماس حساب':'چه اتفاقی افتاد؟';
+ openSheet(title,`<div class="support-ticket-form"><p class="mu support-form-intro">${intent}</p><div class="card support-ticket-fields">
+ <label for="ticket_subject">موضوع<input id="ticket_subject" maxlength="120" ${subject} required></label>
+ <label for="ticket_body">${privacy?'شرح درخواست':'شرح مشکل'}<textarea id="ticket_body" maxlength="2000" rows="5" placeholder="${hint}" required></textarea></label>
+ </div><p class="mu support-privacy">رمز عبور، کد ورود، تصویر مدرک هویتی یا اطلاعات بانکی را وارد نکنید.</p><button type="button" class="p support-submit" onclick="supportTicketSend(this)">${privacy?'ثبت درخواست':'ثبت تیکت'}</button></div>`,3)
 }
 async function supportTicketSend(b){
- if(b.disabled)return;
- const uid=S.me?.id,sheet=$('#sh3'),p_subject=$('#ticket_subject').value.trim(),p_body=$('#ticket_body').value.trim();
+ if(b.disabled||!S.me?.id)return;
+ const p_subject=$('#ticket_subject').value.trim(),p_body=$('#ticket_body').value.trim();
  if(!p_subject||!p_body)return msg('موضوع و توضیح را وارد کنید.',1);
+ await submitSupportTicket(b,p_subject,p_body);
+}
+async function submitSupportTicket(b,p_subject,p_body){
+ const state=S,uid=state.me?.id,request=ticketHistoryRequest;
  if(!uid)return;
  b.disabled=true;
  try{
   const {error}=await sb.rpc('ps_support_ticket',{p_subject,p_body});
-  if(S.me?.id!==uid)return;
+  if(S!==state||S.me?.id!==uid)return;
   if(error)return error.message==='rate_limit'?msg('حداکثر تعداد تیکت امروز ثبت شده است. لطفاً بعداً دوباره تلاش کنید.',1):fail(error);
-  if(sheet===$('#sh3'))closeSheet(3,true);msg('تیکت ثبت شد. پاسخ در پیگیری تیکت‌ها نمایش داده می‌شود.');
- }catch(error){if(S.me?.id===uid)fail(error)}finally{b.disabled=false}
+  if(request===ticketHistoryRequest&&b.isConnected)closeSheet(3,true);
+  msg('تیکت ثبت شد. پاسخ در پیگیری تیکت‌ها نمایش داده می‌شود.');
+ }catch(error){if(S===state&&S.me?.id===uid)fail(error)}finally{b.disabled=false}
 }
 function supportTicketMarkup(t){
  const closed=t.status==='closed',date=t.created_at?new Date(t.created_at):null;
@@ -2756,9 +3163,11 @@ function supportTicketMarkup(t){
  return `<article class="card support-history-item"><div class="support-history-head"><b>${esc(t.subject)}</b><span class="support-ticket-status ${closed?'closed':'pending'}">${closed?'پاسخ داده‌شده':'در انتظار بررسی'}</span></div>${time?'<small class="mu">'+esc(time)+'</small>':''}<p class="support-ticket-text">${esc(t.body)}</p>${t.response?'<div class="support-response"><b>پاسخ پشتیبانی</b><p>'+esc(t.response)+'</p></div>':''}</article>`;
 }
 async function supportTickets(){
- const uid=S.me?.id;if(!uid)return;
- const {data,error}=await sb.rpc('ps_my_tickets');
- if(S.me?.id!==uid||S.pg!=='pf'||S.pfp!=='sup')return;
+ const state=S,uid=state.me?.id;if(!uid||state.pg!=='pf'||state.pfp!=='sup')return;
+ const request=++ticketHistoryRequest;
+ let data,error;
+ try{({data,error}=await sb.rpc('ps_my_tickets'));}catch(failure){error=failure;}
+ if(request!==ticketHistoryRequest||S!==state||S.me?.id!==uid||S.pg!=='pf'||S.pfp!=='sup')return;
  if(error)return fail(error);
  const rows=Array.isArray(data)?data:[];
  openSheet('تیکت‌های من',rows.length?'<div class="support-ticket-history">'+rows.map(supportTicketMarkup).join('')+'</div>':'<div class="card support-ticket-empty"><b>هنوز تیکتی ثبت نکرده‌اید.</b><p class="mu">پس از ثبت تیکت، وضعیت و پاسخ آن را اینجا می‌بینید.</p><button type="button" class="p support-submit" onclick="supportTicketOpen()">ثبت تیکت پشتیبانی</button></div>',3)
@@ -2768,7 +3177,7 @@ const SUPPORT={tg:'',phone:'',email:'',hours:''}; // پشتیبانی: آیدی 
 const HT={pln:'مدیریت شیفت‌های ثابت',home:'خانه',sh:'شیفت‌ها',fin:'مالی',rep:'گزارش‌ها',q:'تأیید شیفت‌ها',pay:'پرداخت‌ها',pf:'پروفایل'};
 const REPH=[['بازهٔ گزارش','از تاریخ و تا تاریخ را انتخاب کنید. فقط شیفت‌های تأییدشده در گزارش می‌آیند.'],['خروجی','«پیش‌نمایش و PDF» برگهٔ امضادار می‌سازد (از آن‌جا ذخیره PDF یا چاپ). «خروجی Excel» همان گزارش را به‌صورت فایل می‌دهد.']];
 const HLP={p:{home:[['شیفت بعدی و تقویم','کارت بالا شیفت بعدی شماست. در تقویم رنگ هر روز وضعیت شیفت را نشان می‌دهد: نارنجی در انتظار تأیید، آبی تأییدشده، سبز تسویه‌شده، خط‌چین برنامه‌ریزی‌شده. روی هر روز بزنید تا جزئیاتش بیاید.'],['درآمد','«دریافتی بابت شیفت‌های این ماه» فقط واریزی‌های تأییدشدهٔ مربوط به شیفت‌های همین ماه را حساب می‌کند؛ اگر شیفت‌های ماه قبل را در این ماه تسویه کنید، برای همان ماه قبل می‌مانند. نمودار «درآمد ماهانه» هم همین مبلغ‌ها را بر اساس ماهِ شیفت نشان می‌دهد؛ روی هر ماه بزنید تا ریزش بیاید.'],['تغییر داروخانه','با کادر بالای صفحه بین داروخانه‌ها جابه‌جا شوید.']],
- sh:[['ثبت شیفت','با «+ ثبت شیفت» شیفت انجام‌شده یا برنامهٔ شیفت آینده را ثبت کنید. مبلغ را می‌شود کل شیفت یا نرخ هر ساعت داد. اگر داروخانه نرخ ساعتی ثابت داشته باشد، مبلغ خودکار از همان نرخ حساب می‌شود (در داروخانهٔ دارای مؤسس فقط مؤسس می‌تواند نرخ را تغییر دهد).'],['عدد کوتاه','نرخ ساعتی زیر ۱۰۰۰ و مبلغ کل زیر ۱۰۰٬۰۰۰ به‌صورت هزار تومان حساب می‌شود (مثلاً ۵۰۰ یعنی ۵۰۰٬۰۰۰ تومان).'],['ثبت گروهی شیفت‌ها','متن شیفت‌ها را از نوت (یا هر جای دیگر) بچسبانید تا یک‌جا ثبت شوند. اگر نرخ، داروخانه یا اسمی مشخص نبود، قبل از ثبت می‌پرسم؛ اسم داروخانهٔ جدید هم در صورت تأیید ساخته می‌شود.'],['قفل و ابطال','شیفت تأییدشده قابل ویرایش نیست. تا وقتی پرداختی برایش ثبت نشده، می‌توانید آن را با ذکر دلیل ابطال کنید.'],['تسویه در داروخانهٔ شخصی','وقتی پول شیفت‌ها را گرفتید، «انتخاب برای تسویه» را بزنید، شیفت‌های دریافت‌شده را تیک بزنید، «ادامه» را بزنید و تاریخ واریز را بدهید. برای یک شیفت هم می‌توانید روی دکمهٔ «تسویه شد» همان کارت بزنید.']],
+ sh:[['ثبت شیفت','با «+ ثبت شیفت» شیفت انجام‌شده یا برنامهٔ شیفت آینده را ثبت کنید. مبلغ را می‌شود کل شیفت یا نرخ هر ساعت داد. اگر داروخانه نرخ ساعتی ثابت داشته باشد، مبلغ خودکار از همان نرخ حساب می‌شود (در داروخانهٔ مشترک، مؤسس نرخ جدید را پیشنهاد می‌دهد و مسئول فنی باید آن را بپذیرد).'],['عدد کوتاه','نرخ ساعتی زیر ۱۰۰۰ و مبلغ کل زیر ۱۰۰٬۰۰۰ به‌صورت هزار تومان حساب می‌شود (مثلاً ۵۰۰ یعنی ۵۰۰٬۰۰۰ تومان).'],['ثبت گروهی شیفت‌ها','متن شیفت‌ها را از نوت (یا هر جای دیگر) بچسبانید تا یک‌جا ثبت شوند. اگر نرخ، داروخانه یا اسمی مشخص نبود، قبل از ثبت می‌پرسم؛ اسم داروخانهٔ جدید هم در صورت تأیید ساخته می‌شود.'],['قفل و ابطال','شیفت تأییدشده قابل ویرایش نیست. تا وقتی پرداختی برایش ثبت نشده، می‌توانید آن را با ذکر دلیل ابطال کنید.'],['تسویه در داروخانهٔ شخصی','وقتی پول شیفت‌ها را گرفتید، «انتخاب برای تسویه» را بزنید، شیفت‌های دریافت‌شده را تیک بزنید، «ادامه» را بزنید و تاریخ واریز را بدهید. برای یک شیفت هم می‌توانید روی دکمهٔ «تسویه شد» همان کارت بزنید.']],
  fin:[['دریافتی از مؤسس','دریافتی را ثبت کنید؛ بعد از تأیید مؤسس از مانده مطالبات شما کم می‌شود. پرداخت‌های ثبت‌شده توسط مؤسس را شما تأیید یا رد می‌کنید.'],['تسویه با جایگزین‌ها','حساب خصوصی شما با جایگزین‌هاست و مؤسس آن را نمی‌بیند: بستانکاری‌ها، پرداخت‌ها و گزارش. گزارش کارکرد جایگزین همهٔ شیفت‌های بازه را می‌آورد، حتی اگر حساب تسویه باشد.'],['اتصال جایگزین','روی نام جایگزین بزنید و او را با نام کاربری یا لینک دعوت وصل کنید. بعد از پذیرفتن، بستانکاری و پرداخت‌های جدید برای تأیید یا رد او می‌رود. پرداخت یک مبلغ کلی است و به شیفت خاصی وصل نمی‌شود.'],['مانده مطالبات از مسئولین فنی','اگر داروسازی شما را به‌عنوان جایگزین وصل کرده باشد، تب «طلب من» ظاهر می‌شود. آنجا بستانکاری‌ها را تأیید یا رد می‌کنید و پرداخت‌ها را با «دریافت شد» یا «نرسید» پاسخ می‌دهید.']],rep:REPH},
  o:{home:[['در انتظار تأیید','بالای صفحه نوار نارنجی شیفت‌ها و پرداخت‌های منتظر شما را نشان می‌دهد.'],['مانده به مسئولین فنی','هر مسئول فنی با جمع شیفت‌های تأییدشده و مانده‌اش آمده؛ دکمه‌های کپی کارت و شبا برای پرداخت هستند.']],
  q:[['تأیید یا رد','هر شیفت را بررسی و تأیید کنید. برای رد شیفت باید دلیل بنویسید و مسئول فنی آن را می‌بیند.']],
@@ -2795,7 +3204,27 @@ const helpItems=l=>`<div class="gc" style="padding:0 16px">${l.map(x=>`<div clas
 const helpRow=pg=>{const l=((HLP[S.me.role=='pharmacist'?'p':'o'])||{})[pg];return l?`<div class="gc np" style="margin-top:12px"><div class="srow tap add" onclick="openHelp('${pg}')"><span class="plus" style="font-size:18px">؟</span><b>راهنمای این بخش</b></div></div>`:''};
 function openHelp(pg){const selected={home:[0,2],sh:[3,4,6],pln:[4,6,8],fin:[5,6],q:[3,4],pay:[5],rep:[10],pf:[1,2,7,11]}[pg]||[0];openSheet('راهنما — '+HT[pg],helpItems(HLP[S.me.role=='pharmacist'?'p':'o'][pg]||[])+selected.map(i=>`<details class="card faq-group"><summary>${esc(FAQ_GROUPS[i][0])}</summary>${helpItems(FAQ_GROUPS[i][1])}</details>`).join('')+'<button class="p wide" onclick="closeSheet(1)">متوجه شدم</button>')}
 const HCH='<svg class="hch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex:none;transition:transform .25s"><path d="M15 6l-6 6 6 6"/></svg>';
-const hlpCard=()=>{const r=HLP[S.me.role=='pharmacist'?'p':'o'];return `<p class="mu" style="margin:0 4px 10px">روی هر بخش بزنید تا توضیحاتش باز شود.</p>`+Object.keys(r).map(k=>`<div class="card hl" data-k="${k}"><div class="fb" style="justify-content:space-between;flex-wrap:nowrap;cursor:pointer" onclick="hlpTog('${k}')"><div><b>${HT[k]}</b><div class="mu" style="font-size:12px">${pn(r[k].length)} مورد</div></div>${HCH}</div><div class="cw"><div>${helpItems(r[k]).replace('padding:0 16px','padding:0 16px;margin-top:12px')}</div></div></div>`).join('')};
+function quickStartCard(role){
+ const isPharmacist=role==='pharmacist';
+ const steps=isPharmacist?[
+  ['داروخانه را انتخاب کنید','در خانه «افزودن داروخانه» را برای دفتر شخصی بزنید. اگر کد همکاری دارید، از «اتصال با کد دعوت» استفاده کنید و داروخانهٔ درست را از بالای صفحه انتخاب کنید.'],
+  ['اولین کارکرد را ثبت کنید','در «شیفت‌ها»، شیفت انجام‌شده را ثبت کنید. برای نوبت برنامه‌ریزی‌شده‌ای که انجام شده، از «ثبت کارکرد» همان نوبت استفاده کنید. کارکرد مشترک برای بررسی به مؤسس می‌رود.'],
+  ['مانده و پرداخت را بررسی کنید','در «مالی»، پرداخت ثبت‌شدهٔ مؤسس را پس از بررسی دریافت وجه تأیید یا رد کنید. برای خروجی گزارش، بخش «گزارش‌ها» را باز کنید.']
+ ]:[
+  ['داروخانه و همکاری را آماده کنید','در خانه «افزودن داروخانه» را بزنید و نوع، ساعات و نرخ پایه را بررسی کنید. در پروفایل ← همکاری‌ها، «دعوت» را بزنید و کد مسئول فنی را برای همکار بفرستید. اگر کد دعوت مؤسس دارید، از «اتصال با کد دعوت» استفاده کنید.'],
+  ['کارکرد را بررسی کنید','داروخانهٔ درست را از بالای صفحه انتخاب کنید. در «تأیید شیفت‌ها» کارکرد ثبت‌شده را تأیید کنید یا همراه دلیل برگردانید.'],
+  ['پرداخت را ثبت کنید','بعد از واریز وجه، در «پرداخت‌ها» گزینهٔ «ثبت پرداخت جدید» را بزنید. ثبت پرداخت برای تأیید مسئول فنی فرستاده می‌شود. برای خروجی گزارش، بخش «گزارش‌ها» را باز کنید.']
+ ];
+ return `<section class="card quick-start" aria-labelledby="quick-start-title">
+ <h2 id="quick-start-title">راهنمای شروع سریع ${isPharmacist?'مسئول فنی':'مؤسس'}</h2>
+ <p>با حساب خود وارد شوید. کد دعوت برای پیوستن به همکاری است.</p>
+ <ol>${steps.map(([title,text])=>`<li><strong>${esc(title)}</strong><p>${esc(text)}</p></li>`).join('')}</ol>
+ <p>فارماشیفت وضعیت پرداخت را ثبت می‌کند. واریز وجه خارج از برنامه انجام می‌شود.</p>
+ ${legalLinks()}
+ <button type="button" onclick="pfGo('sup')">پشتیبانی و پیگیری تیکت</button>
+ </section>`;
+}
+const hlpCard=()=>{const r=HLP[S.me.role=='pharmacist'?'p':'o'];return quickStartCard(S.me.role)+`<p class="mu" style="margin:0 4px 10px">روی هر بخش بزنید تا توضیحاتش باز شود.</p>`+Object.keys(r).map(k=>`<div class="card hl" data-k="${k}"><div class="fb" style="justify-content:space-between;flex-wrap:nowrap;cursor:pointer" onclick="hlpTog('${k}')"><div><b>${HT[k]}</b><div class="mu" style="font-size:12px">${pn(r[k].length)} مورد</div></div>${HCH}</div><div class="cw"><div>${helpItems(r[k]).replace('padding:0 16px','padding:0 16px;margin-top:12px')}</div></div></div>`).join('')};
 function hlpTog(k){document.querySelectorAll('.card.hl').forEach(c=>{const o=c.dataset.k==k&&!c.querySelector('.cw').classList.contains('open');c.querySelector('.cw').classList.toggle('open',o);c.querySelector('.hch').style.transform=o?'rotate(-90deg)':''})}
 const FAQ=[["فارماشیفت چیست؟", "فارماشیفت، فضای کاری دیجیتال مسئولین فنی و مؤسسان داروخانه است که امکان مدیریت شیفت‌ها، کارکردها، امور مالی و همکاری‌های حرفه‌ای را در بستری یکپارچه فراهم می‌کند."], ["فارماشیفت برای چه کسانی طراحی شده است؟", "برای مسئولین فنی، مؤسسان داروخانه و داروسازانی که به‌صورت مستقل یا جایگزین فعالیت می‌کنند."], ["آیا هر دو طرف باید حساب کاربری داشته باشند؟", "خیر. مسئول فنی می‌تواند در فضای کاری مستقل، شیفت‌ها، کارکردها و دریافتی‌های خود را مدیریت کند. در صورت اتصال به مؤسس، امکان مدیریت مشترک همکاری فراهم می‌شود."], ["آیا می‌توان همکاری با چند داروخانه را هم‌زمان مدیریت کرد؟", "بله. اطلاعات کاری و مالی هر داروخانه به‌صورت جداگانه مدیریت می‌شود."], ["آیا مؤسس می‌تواند چند داروخانه را مدیریت کند؟", "بله. فارماشیفت برای مدیریت چند داروخانه و همکاری با مسئولین فنی مختلف طراحی شده است."], ["آیا فارماشیفت نرم‌افزار حسابداری داروخانه است؟", "خیر. بر روابط کاری، شیفت‌ها و امور مالی مرتبط با همکاری تمرکز دارد و جایگزین حسابداری عمومی داروخانه نیست."], ["آیا فارماشیفت مستقیماً حقوق را پرداخت می‌کند؟", "خیر. بستری برای ثبت، تأیید و پیگیری پرداخت‌هاست و مستقیماً وجهی منتقل نمی‌کند."], ["آیا فارماشیفت در اختلافات دخالت می‌کند؟", "بستری بی‌طرف برای ثبت اطلاعات، بررسی سوابق و مدیریت توافقات است و مرجع داوری نیست."], ["چگونه حساب ایجاد کنم؟", "از صفحه ثبت‌نام اطلاعات موردنیاز را وارد کنید و نقش مسئول فنی یا مؤسس داروخانه را انتخاب کنید."], ["آیا ثبت‌نام نیازمند دعوت‌نامه است؟", "خیر. دعوت‌نامه برای ایجاد همکاری مشترک است."], ["نام کاربری چه کاربردی دارد؟", "شناسه اختصاصی شما برای جست‌وجو و ارتباط با سایر کاربران است."], ["چرا ایمیل باید تأیید شود؟", "برای احراز مالکیت ایمیل و بازیابی امن‌تر حساب."]];
 FAQ.push(['چرا شیفت من «در انتظار تأیید» است؟','در داروخانه‌ای که مؤسس دارد، هر شیفت باید مؤسس تأیید کند. در داروخانهٔ شخصی شیفت مستقیم تأییدشده ثبت می‌شود.'],
@@ -2817,19 +3246,22 @@ FAQ_GROUPS[5][1].push(HLP.p.fin.at(-2),HLP.p.fin.at(-1),HLP.p.home.at(-2));
 FAQ_GROUPS[10][1].push(HLP.p.sh.at(-1));
 const faqCard=()=>FAQ_GROUPS.map(([label,items])=>`<details class="card faq-group"><summary>${esc(label)}</summary>${helpItems(items)}</details>`).join('')+`<details class="card faq-group"><summary>راهنمای عملیات و تنظیمات</summary>${helpItems(FAQ)}</details>`;
 function faqTg(i){const a=$('#fa'+i),c=$('#fc'+i),o=a.classList.toggle('open');c.textContent=o?'−':'＋'}
-const diag=()=>`فارماشیفت ${APPV}\nکاربر: ${S.me.full_name} (${S.me.role=='pharmacist'?'مسئول فنی':'مؤسس'})\nداروخانه: ${curP()?curP().name:'—'}\nزمان: ${new Date().toLocaleString('fa-IR')}\nدستگاه: ${navigator.userAgent}`;
-const supCopy=b=>cpv(b,diag());
+const supCopy=b=>cpv(b,supportTechnicalSummary());
 function supCard(){const s=SUPPORT,o=[];
  if(s.tg)o.push(mrow('chat','تلگرام','@'+s.tg,`window.open('https://t.me/${s.tg}','_blank')`));
  if(s.phone)o.push(mrow('user','تماس تلفنی',s.phone,`location.href='tel:${s.phone}'`));
  if(s.email)o.push(mrow('doc','ایمیل',s.email,`location.href='mailto:${s.email}'`));
  return `<div class="settings-support support-page">
  <section class="support-contact"><div class="gt">ارتباط با پشتیبانی</div>
- <div class="card support-ticket-card"><b class="support-card-title">پشتیبانی داخل فارماشیفت</b><p class="mu">مشکل یا سؤال خود را ثبت کنید و پاسخ پشتیبانی را همین‌جا پیگیری کنید.</p>
+ <div class="card support-ticket-card"><b class="support-card-title">پشتیبانی داخل فارماشیفت</b><p class="mu">مشکل یا سؤال خود را ثبت کنید و پاسخ را همین‌جا پیگیری کنید. هدف پاسخ اولیه در پایلوت حداکثر ۲۴ ساعت کاری است. مسائل امنیتی و مالی در اولویت‌اند.</p>
  <div class="support-actions"><button type="button" class="p support-primary" onclick="supportTicketOpen()">ثبت تیکت پشتیبانی</button><button type="button" class="support-secondary" onclick="supportTickets()">پیگیری تیکت‌ها</button></div></div>
  ${o.length?`<div class="mg support-external">${o.join('')}</div>`:''}${s.hours?`<p class="mu support-hours">پاسخ‌گویی: ${esc(s.hours)}</p>`:''}
  </section>
- <section class="support-report"><div class="gt">گزارش فنی</div><div class="card support-diagnostic-card"><b class="support-card-title">اطلاعات فنی برای پشتیبانی</b><p class="mu">در صورت بروز خطا، این اطلاعات را کپی کنید و همراه توضیح مشکل در تیکت بفرستید.</p><p class="mu support-privacy">نام کاربر، نام داروخانه، نسخه و مشخصات دستگاه در گزارش وجود دارد؛ رمز عبور و اطلاعات مالی در آن نیست.</p><div class="support-actions"><button type="button" class="support-secondary" onclick="supCopy(this)">کپی اطلاعات فنی</button></div></div></section>
+ <section class="support-contact"><div class="gt">درخواست حریم خصوصی</div>
+ <div class="card support-ticket-card"><p class="mu">برای دسترسی، اصلاح یا حذف اطلاعات درخواست ثبت کنید. اگر به حساب دسترسی ندارید، به <a dir="ltr" href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a> ایمیل بزنید.</p>
+ <div class="support-actions"><button type="button" class="support-secondary" onclick="supportTicketOpen('privacy')">ثبت درخواست حریم خصوصی</button></div></div>
+ </section>
+ <section class="support-report"><div class="gt">گزارش باگ</div><div class="card support-diagnostic-card"><p class="mu">بخش خطا، مراحل و نتیجه را ثبت کنید. فقط نسخهٔ برنامه و نوع کلی دستگاه به اطلاعات فنی اضافه می‌شود.</p><div class="support-actions"><button type="button" class="p support-primary" onclick="supportBugOpen()">ثبت گزارش باگ</button><button type="button" class="support-secondary" onclick="supCopy(this)">کپی نسخه و نوع دستگاه</button></div></div></section>
  <section class="support-guides"><div class="gt">راهنما و پرسش‌های متداول</div>${mrow('book','راهنمای برنامه','توضیح هر بخش',"pfGo('hlp')")}${mrow('help','سؤالات متداول','پاسخ پرسش‌های رایج',"pfGo('faq')")}</section></div>`}
 
 
@@ -2929,11 +3361,13 @@ async function loadNt(){
  const user=S.me?.id;
  if(!user)return;
  await sb.rpc('phase1_refresh_my_reminders');
- const [recent,unreadRates]=await Promise.all([
+ const [proposals,recent,unreadRates]=await Promise.all([
+  sb.rpc('my_pending_rates'),
   sb.from('notifications').select('*').eq('user_id',user).order('created_at',{ascending:false}).limit(60),
   fetchAll(()=>sb.from('notifications').select('*').eq('user_id',user).eq('kind','pharmacy_rate_changed').is('read_at',null).order('created_at',{ascending:false}).order('id')),
  ]);
  if(S.me?.id!==user)return;
+ S.rateInbox={user,rows:proposals.data||[],failed:!!proposals.error};
  S.nt=[...new Map([...(recent.data||[]),...(unreadRates.data||[])].map(n=>[n.id,n])).values()];
  if(S.pg=='pf'&&S.pfp=='nt')markNt();
 }
@@ -2958,7 +3392,39 @@ async function ackRateNotice(id,button){
 }
 function markNt(){const u=(S.nt||[]).filter(n=>!n.read_at&&n.kind!=='pharmacy_rate_changed');S.ntNew=new Set([...(S.ntNew||[]),...u.map(n=>n.id)]);if(!u.length)return;const now=new Date().toISOString();u.forEach(n=>n.read_at=now);sb.rpc('phase1_mark_notifications',{p_ids:u.map(n=>n.id)}).then(()=>{})}
 function openNt(){S.ntNew=new Set();S.pg='pf';S.pfp='nt';markNt();home();window.scrollTo(0,0)}
-function ntEv(p){try{if(p&&p.new&&p.new.title)msg(p.new.title)}catch(e){}try{if(['co_ended','pharmacy_rate_changed'].includes(p?.new?.kind))refreshMemberships();if(p&&p.new&&/^(cr|sb)_/.test(p.new.kind||''))RT.sub=1}catch(e){}rtEv()}
+function ntEv(p){try{if(p&&p.new&&p.new.title)msg(p.new.title)}catch(e){}try{if(['co_ended','pharmacy_rate_changed','rate_decided','rate_proposed'].includes(p?.new?.kind))refreshMemberships();if(p&&p.new&&/^(cr|sb)_/.test(p.new.kind||''))RT.sub=1}catch(e){}rtEv()}
+
+function pendingRateCards(){
+ const inbox=S.rateInbox;
+ if(S.offlineOnly||!navigator.onLine||!inbox||inbox.user!==S.me?.id)return '';
+ if(inbox.failed)return '<p class="mu" role="status">پیشنهادهای نرخ دریافت نشد. صفحه را تازه کنید.</p>';
+ return inbox.rows.map(row=>{
+  const action=S.me.role==='pharmacist'
+   ? `<div class="fb"><button class="p" onclick="answerRate('${esc(row.id)}',true,this)">تأیید نرخ</button>
+      <button class="d" onclick="answerRate('${esc(row.id)}',false,this)">رد پیشنهاد</button></div>`
+   : `<small>در انتظار پاسخ ${esc(row.pharmacist_name)}</small>`;
+  return `<section class="card" data-rate-offer><b>پیشنهاد نرخ ساعتی · ${esc(row.pharmacy_name)}</b>
+   <p>${fmt(Number(row.hourly_rate))} ${RL()} در ساعت، از ${esc(rateDateLabel(row.effective_on))}</p>
+   <small>مهلت پاسخ تا پایان روز شروع است. این نرخ پس از تأیید برای نوبت‌های آینده اعمال می‌شود.</small>${action}</section>`;
+ }).join('');
+}
+async function answerRate(id,accept,button){
+ const user=S.me?.id;
+ if(!user||S.rateInbox?.user!==user||!navigator.onLine||S.offlineOnly)return;
+ const buttons=button.closest('[data-rate-offer]').querySelectorAll('button');
+ buttons.forEach(b=>b.disabled=true);
+ try{
+  const {error}=await sb.rpc('decide_membership_rate',{p_id:id,p_accept:accept});
+  if(S.me?.id!==user)return;
+  if(error&&!error.message?.includes('rate_proposal_expired'))return fail(error);
+  await loadMs();
+  if(S.me?.id!==user)return;
+  await loadShifts();
+  if(S.me?.id!==user)return;
+  home();
+  msg(error?'این پیشنهاد دیگر معتبر نیست':accept?'نرخ پیشنهادی تأیید شد':'پیشنهاد رد شد و نرخ قبلی حفظ شد');
+ }catch(e){fail(e)}finally{buttons.forEach(b=>b.disabled=false)}
+}
 // ---------- اعلان واقعی روی گوشی (Web Push) ----------
 const VAPID_PUB=window.pharmaShiftStaging?.vapidPublicKey||'';
 const isIos=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform=='MacIntel'&&navigator.maxTouchPoints>1);
@@ -3268,18 +3734,26 @@ sb.auth.onAuthStateChange((ev,ses)=>{
   REC=true;setTimeout(recView,0);return;
  }
  const uid=ses?.user?.id;
+ if(ev==='SIGNED_OUT'||ev==='TOKEN_REFRESHED'||(ev==='SIGNED_IN'&&loginPending)){
+  failedSessionRefresh=null;
+  if(ev==='SIGNED_OUT')sessionRefresh=null;
+ }
+ if(!uid&&ev==='INITIAL_SESSION'&&refreshLimited()&&!loginPending){
+  finishLogin();
+  return bootErr('تمدید ورود موقتاً متوقف شده است. کمی صبر کنید تا برنامه دوباره تلاش کند.');
+ }
  activeOfflineSessionUser=ses?.user||null;
  if(!uid){
   offlineTransportBlocked=false;
   // A stale INITIAL_SESSION callback must not overwrite an in-flight sign-in.
   if(ev!=='SIGNED_OUT'&&loginPending)return;
-  offlineBootUser=null;clearOfflineHistory(authBootUid||S.me?.id);authBootController?.abort();authEpoch++;authBootUid=null;finishLogin();clearProfileAvatar();
+  connectionBanner('');offlineBootUser=null;clearOfflineHistory(authBootUid||S.me?.id);authBootController?.abort();authEpoch++;authBootUid=null;finishLogin();clearProfileAvatar();
   S={me:null,ms:[],cur:null,shifts:[],pay:[],bal:{},sub:[],ent:[],cr:[],tab:'login',wel:1};
   if(window.__URLERR){bootErr(window.__URLERR);window.__URLERR=null}else authView();
   return;
  }
- if(authBootUid===uid)return;
- if(S.offlineOnly&&S.me?.id!==uid){clearOfflineHistory(S.me?.id);offlineBootUser=null;S={me:null,ms:[],cur:null,shifts:[],pay:[],bal:{},sub:[],ent:[],cr:[],tab:'login',wel:1};$('#app').textContent='در حال بارگذاری حساب…';}
+ if(authBootUid===uid){if(ev==='SIGNED_IN'&&loginPending)finishLogin();return;}
+ if(S.me&&S.me.id!==uid){connectionBanner('');rtStop();clearProfileAvatar();offlineTransportBlocked=false;clearOfflineHistory(S.me?.id);offlineBootUser=null;S={me:null,ms:[],cur:null,shifts:[],pay:[],bal:{},sub:[],ent:[],cr:[],tab:'login',wel:1};$('#app').textContent='در حال بارگذاری حساب…';}
  authBootController?.abort();
  const epoch=++authEpoch, controller=new AbortController();
  authBootUid=uid;authBootController=controller;
@@ -3424,7 +3898,14 @@ function openFixedShift(){S.openFixed=true;goPg('pln');}
 const addRows=()=>{const settle=stRow();return `<div class="ph-shift-actions"><div class="gc np ph-shift-register">${fixedRegisterRow()}<div class="srow tap add" onclick="openShift()"><span class="plus">+</span><b>ثبت شیفت</b></div><div class="srow tap add" onclick="openImp()"><span class="plus">+</span><b>ثبت گروهی شیفت‌ها</b></div></div>`+planningLinks(false)+'</div>'+(settle?'<div class="gc np">'+settle+'</div>':'')};
 function openImp(){openSheet('ثبت گروهی شیفت‌ها',impCard())}
 function openShift(editing=null){if((S.offlineOnly||!navigator.onLine)&&(editing||!offlinePrivateAuthoring()))return msg('در حالت آفلاین فقط ثبت شیفت شخصی امکان‌پذیر است.',1);const[y,mo,d]=editing?editing.shift_date.split('/').map(Number):tj(TEHRAN),ys=[];for(let i=1403;i<=1412;i++)ys.push([i,i]);
- const hr=phRate(S.cur);
+ const active=S.ms.filter(m=>!m.ended_at);
+ const pharmacies=S.offlineOnly||!navigator.onLine?active.filter(m=>!m.pharmacies.owner_id):active;
+ const pharmacy=editing?.pharmacy_id||(pharmacies.some(m=>m.pharmacy_id===S.cur)?S.cur:pharmacies[0]?.pharmacy_id);
+ if(!pharmacy)return msg('داروخانهٔ فعالی برای ثبت شیفت وجود ندارد.',1);
+ const pharmacyRow=!editing&&pharmacies.length>1
+  ?`<label class="srow shift-pharmacy-row"><span class="k">داروخانه</span><select id="f_pharmacy" onchange="shiftPharmacyChanged()">${opt(pharmacies.map(m=>[m.pharmacy_id,m.pharmacies.name]),pharmacy)}</select></label>`
+  :`<div class="srow shift-pharmacy-row"><span class="k">داروخانه</span><b class="v">${esc(phNm(pharmacy))}</b><input type="hidden" id="f_pharmacy" value="${esc(pharmacy)}"></div>`;
+ const hr=phRate(pharmacy);
  const amtBlk=`<div id="f_locked" hidden><div class="gc"><div class="srow"><span class="k">نرخ ساعتی داروخانه برای این تاریخ</span><b id="f_hourly_rate"></b></div></div></div>
  <div id="f_manual"><div class="gc"><div class="srow sg">${segHtml('seg_fm',[['total','مبلغ کل شیفت'],['hourly','نرخ هر ساعت']],hr?'hourly':'total','fmGo')}</div>
  <div class="srow"><span class="k">مبلغ (${RL()})</span><input id="f_r" inputmode="numeric" dir="ltr" oninput="this.value=this.value?fmtN(num(this.value)):'';prev()"></div></div></div>`;
@@ -3433,7 +3914,7 @@ function openShift(editing=null){if((S.offlineOnly||!navigator.onLine)&&(editing
  <select id="f_m" hidden><option value="total">total</option><option value="hourly">hourly</option></select>
  <div id="f_d" hidden><select>${opt(ys,y)}</select><select>${opt(MN.map((n,i)=>[i+1,n]),mo)}</select><select>${opt([...Array(31)].map((_,i)=>[i+1,i+1]),d)}</select></div>
  <input type="hidden" id="f_s" value="16:00"><input type="hidden" id="f_e" value="00:00">
- <div class="gc">${editing?`<div class="srow"><span class="k">دلیل رد</span><b>${esc(editing.reject_reason||'—')}</b></div>`:`<div class="srow sg">${segHtml('seg_fk',[['done','شیفت انجام‌شده'],['plan','برنامهٔ شیفت آینده']],'done','fkGo')}</div>`}
+ <div class="gc">${pharmacyRow}${editing?`<div class="srow"><span class="k">دلیل رد</span><b>${esc(editing.reject_reason||'—')}</b></div>`:`<div class="srow sg">${segHtml('seg_fk',[['done','شیفت انجام‌شده'],['plan','برنامهٔ شیفت آینده']],'done','fkGo')}</div>`}
   <div class="srow tap" onclick="pickDate()"><span class="k">تاریخ</span><b class="v" id="v_d" style="direction:rtl">${fdg(d)} ${MN[mo-1]} ${fdg(y)}</b></div></div>
  <div class="gc"><div class="srow tap" onclick="pickTime('f_s')"><span class="k">ساعت شروع</span><b class="v" id="v_f_s">16:00</b></div>
   <div class="srow tap" onclick="pickTime('f_e')"><span class="k">ساعت پایان</span><b class="v" id="v_f_e">00:00</b></div></div>
@@ -3448,7 +3929,8 @@ function openShift(editing=null){if((S.offlineOnly||!navigator.onLine)&&(editing
   $('#f_r').value=fmtN(dvr($('#f_m').value==='total'?editing.amount:editing.rate));
   $('#f_n').value=editing.note||'';
   if(editing.substitute_name){$('#t_sub').classList.add('on');$('#x_sub').classList.add('on');$('#f_o').value=editing.substitute_name}
- }else if(hr){$('#f_m').value='hourly';$('#f_r').value=fmtN(dvr(hr))}prev()}
+  prev();
+ }else shiftPharmacyChanged()}
 
 // hold & drag on any segmented switch
 (function(){let g=null;
@@ -3585,8 +4067,8 @@ async function editDatedRate(id){
  openSheet('نرخ توافقی همکاری',`<div class="gc"><label class="srow">مسئول فنی <select id="dated_rate_member">${members.map(m=>`<option value="${esc(m.id)}">${esc(names.get(m.user_id)||'مسئول فنی')}</option>`).join('')}</select></label>
  <label class="srow">تاریخ شروع <input id="dated_rate_day" type="date" min="${tehranMinute().slice(0,10)}" value="${tehranMinute().slice(0,10)}"></label>
  <label class="srow">نرخ ساعتی (${RL()}) <input id="dated_rate_value" inputmode="numeric" dir="ltr" oninput="hourlyRateInput(this)"></label><p id="dated_rate_value_preview" class="mu" aria-live="polite" style="margin:4px 12px;font-size:12px" hidden></p>
- <div id="dated_rate_history"></div><p class="mu">تغییر فقط برای این همکاری و برنامه‌های آینده است. کارکردهای ثبت‌شده حفظ می‌شوند.</p>
- <button type="button" class="p wide" onclick="saveDatedRate('${id}',this)">ثبت نرخ</button></div>`);
+ <div id="dated_rate_history"></div><p class="mu">تا تأیید مسئول فنی، نرخ فعلی حفظ می‌شود. پیشنهاد تا پایان روز شروع معتبر است و فقط روی نوبت‌های آینده اثر دارد. پیشنهاد تازه برای همان تاریخ جایگزین پیشنهاد قبلی می‌شود.</p>
+ <button type="button" class="p wide" onclick="saveDatedRate('${id}',this)">ارسال پیشنهاد نرخ</button></div>`);
  const update=()=>{const m=members.find(m=>m.id===$('#dated_rate_member').value);const rates=m?.membership_rate_periods||[],day=$('#dated_rate_day').value;const rate=workingRules?.rateEffectiveOn(rates,day,0)||0;setHourlyRateField($('#dated_rate_value'),rate);
  $('#dated_rate_history').innerHTML=[...rates].sort((a,b)=>b.effective_on.localeCompare(a.effective_on)).map(r=>`<div class="srow">${esc(rateDateLabel(r.effective_on))} <b>${fmt(Number(r.hourly_rate))} ${RL()}</b></div>`).join('');};
  $('#dated_rate_member').onchange=update;$('#dated_rate_day').onchange=update;update();
@@ -3595,7 +4077,7 @@ async function saveDatedRate(id,button){
  const day=$('#dated_rate_day').value,rate=hourlyRateField($('#dated_rate_value')),member=$('#dated_rate_member').value;
  if(!member||!day||!Number.isSafeInteger(rate)||rate<1||rate>1000000000000)return msg('تاریخ و نرخ معتبر وارد کنید',1);
  button.disabled=true;
- try{const r=await sb.rpc('set_membership_dated_rate',{p_membership:member,p_day:day,p_rate:rate});if(r.error)return fail(r.error);closeSheet(1);await loadMs();home();msg('نرخ توافقی همکاری ثبت شد');}catch(e){fail(e)}finally{button.disabled=false}
+ try{const r=await sb.rpc('propose_membership_rate',{p_membership:member,p_day:day,p_rate:rate});if(r.error)return fail(r.error);closeSheet(1);await loadNt();home();msg('پیشنهاد برای مسئول فنی ارسال شد');}catch(e){fail(e)}finally{button.disabled=false}
 }
 function delPh(id){askYes('حذف داروخانه','این داروخانه برای همیشه حذف شود؟ این کار برگشت ندارد.','حذف',async()=>{
  const r=await sb.rpc('delete_pharmacy',{p_pharmacy:String(id)});if(r.error)return rpcFail(r.error);await loadMs();home();msg('داروخانه حذف شد')})}

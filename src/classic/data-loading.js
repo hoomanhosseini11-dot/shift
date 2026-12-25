@@ -16,30 +16,8 @@ async function boot(user,setupSignal,sessionSignal){
  const signal=setupSignal||sessionSignal;
  if(signal?.aborted)return;
  if(user.app_metadata?.ps_admin === true){await sb.auth.signOut({scope:"local"});return bootErr("برای ورود مدیریت، از صفحه اختصاصی ادمین استفاده کنید.");}
- const readProfile=async()=>{
-  try{return await readWithSession(()=>sb.from('profiles').select('*').eq('id',user.id).maybeSingle().abortSignal(profileSignal(signal)),user.id);}
-  catch(error){return {error};}
- };
  const canUseOffline=()=>!setupSignal&&!sessionStorage.getItem(GOOGLE_INTENT)&&!window.__URLERR;
- let p=await readProfile();
- if(signal?.aborted)return;
- // Give a transient profile timeout one more chance before opening cached data.
- if(navigator.onLine&&!S.offlineOnly&&canUseOffline()&&isTransportFailure(p.error))p=await readProfile();
- if(signal?.aborted)return;
- if(setupSignal&&(p.error||!p.data?.setup_done))throw p.error||new Error('Profile setup was not saved');
- if(p.error){
-  const transportFailure=isTransportFailure(p.error);
-  if(canUseOffline()&&transportFailure&&openOfflinePrivateMode(user))return;
-  if(S.offlineOnly){S.me=null;S.ms=[];S.cur=null;}
-  S.offlineOnly=false;offlineBootUser=null;
-  if(p.error.code==='42501'){
-   clearOfflineHistory(user.id);
-   return bootErr('دسترسی به پروفایل در این نشست برقرار نشد. از حساب خارج شوید و دوباره وارد شوید.');
-  }
-  if(expiredJWT(p.error))return bootErr('اعتبار نشست پایان یافته است. دوباره وارد شوید.');
-  if(transportFailure)return bootErr(navigator.onLine?'به سرور وصل نشدیم. دوباره تلاش کنید.':'اینترنت قطع است و اطلاعات کافی روی گوشی ذخیره نشده است. پس از اتصال دوباره تلاش کنید.');
-  return bootErr(p.error.message);
- }
+ const allowOfflineOnTermsFailure=canUseOffline();
  const policy=await googlePolicyReady;
  if(signal?.aborted)return;
  if(window.__URLERR){googleClear();const e=window.__URLERR;window.__URLERR=null;return bootErr(e);}
@@ -56,7 +34,36 @@ async function boot(user,setupSignal,sessionSignal){
   }
   user=verified.data.user;
  }
- if(!p.data||p.data.setup_done===false){if(!setupSignal&&signupDraft(user)){try{if(await completeSignupDraft(user,signal)){if(signal?.aborted)return;S.newAcc=1;return boot(user,signal||new AbortController().signal,sessionSignal)}}catch(_){if(signal?.aborted)return}}return setupView(user);}
+ if(!await ensureSignupTerms(user,intent,signal,sessionSignal,allowOfflineOnTermsFailure))return;
+ const readProfile=async()=>{
+  try{return await readWithSession(()=>sb.from('profiles').select('*').eq('id',user.id).maybeSingle().abortSignal(profileSignal(signal)),user.id);}
+  catch(error){return {error};}
+ };
+ let p=await readProfile();
+ if(signal?.aborted)return;
+ // Give a transient profile timeout one more chance before opening cached data.
+ if(navigator.onLine&&!S.offlineOnly&&canUseOffline()&&isTransportFailure(p.error))p=await readProfile();
+ if(signal?.aborted)return;
+ if(setupSignal&&(p.error||!p.data?.setup_done))throw p.error||new Error('Profile setup was not saved');
+ if(p.error){
+  const transportFailure=isTransportFailure(p.error);
+  if(canUseOffline()&&transportFailure&&openOfflinePrivateMode(user))return;
+  if(S.offlineOnly){S.me=null;S.ms=[];S.cur=null;}
+  S.offlineOnly=false;offlineBootUser=null;
+  if(p.error.code==='42501'){
+   clearOfflineHistory(user.id);
+   return bootErr('دسترسی به پروفایل در این نشست برقرار نشد. از حساب خارج شوید و دوباره وارد شوید.');
+  }
+  if(expiredJWT(p.error)&&refreshLimited()){
+   authBootUid=null;
+   return bootErr('تمدید ورود موقتاً متوقف شده است. کمی صبر کنید تا برنامه دوباره تلاش کند.');
+  }
+  if(expiredJWT(p.error))return bootErr('اعتبار نشست پایان یافته است. دوباره وارد شوید.');
+  if(transportFailure)return bootErr(navigator.onLine?'به سرور وصل نشدیم. دوباره تلاش کنید.':'اینترنت قطع است و اطلاعات کافی روی گوشی ذخیره نشده است. پس از اتصال دوباره تلاش کنید.');
+  return bootErr(p.error.message);
+ }
+ if(!p.data||p.data.setup_done===false){
+  if(!setupSignal&&signupDraft(user)){try{if(await completeSignupDraft(user,signal)){if(signal?.aborted)return;S.newAcc=1;return boot(user,signal||new AbortController().signal,sessionSignal)}}catch(_){if(signal?.aborted)return}}return setupView(user);}
  if(S.offlineOnly&&offlineFormDirty)return;
  if(S.offlineOnly)document.querySelectorAll('#offline_private_form input,#offline_private_form select,#offline_private_form textarea,#offline_private_form button').forEach(el=>el.disabled=true);
  S.offlineOnly=false;offlineBootUser=null;
@@ -72,8 +79,8 @@ async function boot(user,setupSignal,sessionSignal){
  if(setupSignal)finHide();
  void loadProfileAvatar(user.id);void adminActivity();
  const results=await Promise.all([loadDet(),loadMs(),loadSubPair(),loadPlanningPilot(user.id)]);
- if(offlineRetryBusy&&(!results[1]||S.offlineReadyPh!==S.cur)){restoreOfflineAppSnapshot(user);home();return;}
  if(signal?.aborted||S.me?.id!==user.id)return;
+ if(offlineRetryBusy&&(!results[1]||S.offlineReadyPh!==S.cur)){restoreOfflineAppSnapshot(user);home();return;}
  await syncSubNames();
  if(signal?.aborted||S.me?.id!==user.id)return;
  S.notificationReady=user.id;
