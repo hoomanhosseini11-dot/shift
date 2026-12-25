@@ -117,7 +117,7 @@ export function mountRecurringPlans(root, config) {
     for(const m of members){const option=document.createElement('option');option.value=m.id;option.textContent=m.name;select.append(option);}
     label.append(caption,select);form.querySelector('[data-plan-dates]').prepend(label);
   }
-  const pharmacyRow=el(pharmacies.length>1?'label':'div','srow shift-form-field shift-pharmacy-row');
+  const pharmacyRow=el('div','srow shift-form-field shift-pharmacy-row');
   pharmacyRow.append(el('span','k','داروخانه'));
   let pharmacySelect;
   if(pharmacies.length>1){
@@ -126,7 +126,15 @@ export function mountRecurringPlans(root, config) {
       const option=document.createElement('option');option.value=pharmacy.id;option.textContent=pharmacy.name;pharmacySelect.append(option);
     }
     if(pharmacyById.has(pharmacyId))pharmacySelect.value=pharmacyId;
-    pharmacyRow.append(pharmacySelect);
+    if(config.pickPharmacy){
+      pharmacySelect.hidden=true;
+      const readout=el('b','v',pharmacySelect.selectedOptions[0]?.textContent||'');
+      pharmacyRow.classList.add('tap');pharmacyRow.setAttribute('role','button');pharmacyRow.tabIndex=0;pharmacyRow.setAttribute('aria-haspopup','dialog');
+      pharmacyRow.append(readout,pharmacySelect);
+      pharmacyRow.addEventListener('click',()=>{if(!pharmacySelect.disabled)config.pickPharmacy(pharmacySelect,readout)});
+      pharmacyRow.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();pharmacyRow.click()}});
+      pharmacySelect.addEventListener('change',()=>{readout.textContent=pharmacySelect.selectedOptions[0]?.textContent||''});
+    }else pharmacyRow.append(pharmacySelect);
   }else pharmacyRow.append(el('b','v',pharmacies[0].name));
   form.querySelector('[data-plan-dates]').prepend(pharmacyRow);
   const selectedPharmacy=()=>pharmacySelect?pharmacyById.get(pharmacySelect.value):pharmacies[0];

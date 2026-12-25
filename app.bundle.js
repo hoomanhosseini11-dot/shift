@@ -842,7 +842,7 @@ async function chPw(){const c=$('#pf_c').value,v=$('#pf_p').value,w=$('#pf_p2').
  const r=await sb.auth.updateUser({password:v});if(r.error)return fail(r.error);['pf_c','pf_p','pf_p2'].forEach(i=>$('#'+i).value='');msg('رمز عبور تغییر کرد')}
 const EYE='<button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>';
 const pwRow=(id,k,ac)=>`<div class="srow"><span class="k">${k}</span><input id="${id}" type="password" dir="ltr" autocomplete="${ac}">${EYE}</div>`;
-const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.132';
+const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.134';
 const ciOn=()=>{try{return localStorage.getItem('ci_on')=='1'}catch(e){return false}};
 function ciTog(){try{localStorage.setItem('ci_on',ciOn()?'0':'1')}catch(e){}home()}
 function pfHead(){const me=S.me,isPh=me.role=='pharmacist',em=S.email||'',un=S.me.username||(em.endsWith('@'+UDOM)?em.slice(0,-(UDOM.length+1)):em);
@@ -1264,7 +1264,7 @@ function home(){const menu=document.querySelector('.desktop-status-popover');if(
   else{
    panel.dataset.recurringKey=recurringKey;
    import('./src/features/recurring-plans.mjs').then(({mountRecurringPlans})=>{
-    if(panel.isConnected){mountRecurringPlans(panel,{...recurringPreview,selectedDay:S.openPlanDay,selectedOccurrence:S.openPlanOccurrence,confirmNotPerformed:confirmPlanningNotPerformed,manageDue:slot=>openPlanningDay(new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tehran'}).format(new Date(slot.starts_at)),slot.occurrence_id),compactSections:true,openCategory:planningCategory,closeCategory:()=>{if($('#sh1')?.dataset.planningCategory)closeSheet(1,true)},pick:planningPick,pickOccurrence:planningPickOccurrence,openForm:planningOpenForm,closeForm:planningCloseForm,feedback:msg,calendarFrame,calendarDayGrid,actionContent:menuRowContent,openReconciliationHistory:!isPh?openOwnerReconciliationHistory:null,formatMoney:amount=>fmt(amount)+' '+RL(),moneyUnit:()=>RL(),toRials:value=>rateI(value,'hourly'),fromMoney:amount=>dvr(amount),conflictsFor:myPlanningConflicts,personName:id=>id===S.me?.id?S.me.full_name:MB.find(m=>m.user_id===id)?.name||''});S.openPlanDay=null;S.openPlanOccurrence=null;if(S.openFixed){S.openFixed=false;panel.querySelector('[data-new-plan]:not([hidden])')?.click();}}
+    if(panel.isConnected){mountRecurringPlans(panel,{...recurringPreview,selectedDay:S.openPlanDay,selectedOccurrence:S.openPlanOccurrence,confirmNotPerformed:confirmPlanningNotPerformed,manageDue:slot=>openPlanningDay(new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tehran'}).format(new Date(slot.starts_at)),slot.occurrence_id),compactSections:true,openCategory:planningCategory,closeCategory:()=>{if($('#sh1')?.dataset.planningCategory)closeSheet(1,true)},pick:planningPick,pickPharmacy:pickShiftPharmacy,pickOccurrence:planningPickOccurrence,openForm:planningOpenForm,closeForm:planningCloseForm,feedback:msg,calendarFrame,calendarDayGrid,actionContent:menuRowContent,openReconciliationHistory:!isPh?openOwnerReconciliationHistory:null,formatMoney:amount=>fmt(amount)+' '+RL(),moneyUnit:()=>RL(),toRials:value=>rateI(value,'hourly'),fromMoney:amount=>dvr(amount),conflictsFor:myPlanningConflicts,personName:id=>id===S.me?.id?S.me.full_name:MB.find(m=>m.user_id===id)?.name||''});S.openPlanDay=null;S.openPlanOccurrence=null;if(S.openFixed){S.openFixed=false;panel.querySelector('[data-new-plan]:not([hidden])')?.click();}}
    }).catch(()=>{
     if(panel.isConnected){delete panel.dataset.recurringKey;panel.textContent='برنامهٔ شیفت ثابت بارگذاری نشد.'}
    });
@@ -1976,20 +1976,26 @@ function calChips(M){if(!M.multi)return'';const h=calHid(),ms=calPhs();if(ms.len
 function calDots(arr,multi){if(!multi||!arr)return'';const ix=q=>S.ms.findIndex(m=>m.pharmacy_id==q),ids=[...new Set(arr.map(s=>s.calendar_key||s.pharmacy_id))].sort((a,b)=>ix(a)-ix(b));if(!ids.length)return'';
  return `<span class="cdt">${ids.slice(0,3).map(i=>`<u data-p="${i}" style="background:${phCol(i)}"></u>`).join('')}${ids.length>3?'<em>+</em>':''}</span>`}
 function calendarDayGrid(offset,days){return ['ش','ی','د','س','چ','پ','ج'].map(x=>`<div class="h">${x}</div>`).join('')+'<div></div>'.repeat(offset)+days.map(d=>`<div class="d ${d.cls||''}" ${d.attrs||''}>${pn(d.day)}${d.mark||''}</div>`).join('');}
-function calendarFrame({title,month,year,cells,previous,next,extra='',legend='',monthSummary=''}){
+function calendarFrame({title,month,year,cells,previous,next,extra='',legend='',monthSummary='',monthAmount=''}){
  const arrow=(path,attrs,label)=>`<button type="button" ${attrs} aria-label="${label}" style="display:flex;align-items:center"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg></button>`;
  const heading=`<b>${esc(month)} <span class="yr">${pn(year)}</span></b>`;
- return `<div class="ml">${esc(title)}</div>${extra}<div class="cn">${arrow('M9 6l6 6-6 6',previous,'ماه قبل')}${monthSummary?`<div class="calendar-month-heading">${heading}<small class="mu">${esc(monthSummary)}</small></div>`:heading}${arrow('M15 6l-6 6 6 6',next,'ماه بعد')}</div><div class="cal">${cells}</div><div class="cg">${legend}</div>`;
+ return `<div class="ml">${esc(title)}</div>${extra}<div class="cn">${arrow('M9 6l6 6-6 6',previous,'ماه قبل')}${monthSummary?`<div class="calendar-month-heading">${heading}<small class="mu">${esc(monthSummary)}</small>${monthAmount?`<small class="calendar-month-amount">${esc(monthAmount)}</small>`:''}</div>`:heading}${arrow('M15 6l-6 6 6 6',next,'ماه بعد')}</div><div class="cal">${cells}</div><div class="cg">${legend}</div>`;
 }
+function shiftReplacementOwed(){const ow={};(S.ent||[]).forEach(e=>{if(e.kind==='owed'&&e.shift_id)ow[e.shift_id]=(ow[e.shift_id]||0)+(+e.amount||0)});return ow}
+function netShiftWork(amount,total,id,sub,owed){return sub?Math.max(0,amount-(owed[id]!=null?owed[id]:total)):amount}
 function calCard(list0,mine){const M=calSrc(list0,mine),list=M.list;const t=tj(),c=S.cm||[t[0],t[1]],k=`${c[0]}/${pad(c[1])}/`,g=j2g(c[0],c[1],1),n2=c[1]==12?j2g(c[0]+1,1,1):j2g(c[0],c[1]+1,1),
  D0=new Date(g[0],g[1]-1,g[2]),n=Math.round((new Date(n2[0],n2[1]-1,n2[2])-D0)/864e5),wd=(D0.getDay()+1)%7,rk={p:3,c:2,s:1,n:0,'':-1},st={},by={};
  const monthShifts=list.filter(s=>s.status!=='voided'&&s.status!=='rejected'&&!s.financial_voided&&s.shift_date?.startsWith(k));
+ const owed=mine?shiftReplacementOwed():{};
+ const actual=monthShifts.filter(s=>!s.planning&&['confirmed','pending'].includes(s.status));
+ const net=actual.reduce((total,s)=>{const amount=Number(s.amount)||0;return total+(mine&&!s.incoming?netShiftWork(amount,amount,s.id,isSubSh(s),owed):amount)},0);
  const monthSummary=`${pn(monthShifts.length)} شیفت · ${fh(monthShifts.reduce((total,s)=>total+(Number(s.hours)||0),0))}`;
+ const monthAmount=`${mine?'کارکرد خالص':'کارکرد'}: ${fmt(net)} ${RL()}`;
  monthShifts.forEach(s=>{const d=+s.shift_date.split('/')[2];let x=calSt(s);if(!M.single&&x!='n')x='';(by[d]=by[d]||[]).push(s);if(st[d]==null||rk[x]>rk[st[d]])st[d]=x});
  const cells=calendarDayGrid(wd,Array.from({length:n},(_,i)=>{const d=i+1;return {day:d,cls:`${st[d]||''} ${S.cd==d?'sel':''} ${(c[0]==t[0]&&c[1]==t[1]&&d==t[2])?'tdy':''} ${(c[0]<t[0]||(c[0]==t[0]&&(c[1]<t[1]||(c[1]==t[1]&&d<t[2]))))?'pst':''}`,attrs:`onclick="calPick(${d})"`,mark:calDots(by[d],M.multi)}}));
  const tm=x=>x?String(x).slice(0,5):'',sel=S.cd&&by[S.cd]?`<div class="dls"><div class="dh">${pn(S.cd)} ${MN[c[1]-1]}</div>${by[S.cd].slice().sort((a,b)=>tm(b.start_time).localeCompare(tm(a.start_time))).map(s=>{const t1=tm(s.start_time),t2=tm(s.end_time),tt=t1&&t2?` · ${t1}–${t2}`:'';return `<div class="dr"><div class="dm"><b class="dn">${M.multi?`<i class="pdt" data-p="${s.calendar_key||s.pharmacy_id}" style="background:${phCol(s.calendar_key||s.pharmacy_id)}"></i>${esc(s.planning||s.incoming?s.pharmacy_name||'جایگزینی دریافتی':phNm(s.pharmacy_id))}`:esc(s.incoming?s.pharmacy_name||'جایگزینی دریافتی':s.pharmacist_name)}</b><small class="mu">${M.multi?esc(s.pharmacist_name)+' · ':''}${fh(s.hours)}${tt}</small></div><div class="dv"><b>${fmt(s.amount)}</b><span class="b ${s.status}">${s.planning?planningLabel(s):ST[s.status]}</span></div></div>`}).join('')}</div>`:'';
  const legend=`${M.single?`<span><i class="lg" style="--c:var(--wa)"></i>در انتظار تأیید</span><span><i class="lg" style="--c:var(--bl,#2b6fd6)"></i>تأییدشده</span><span><i class="lg" style="--c:var(--ok)"></i>تسویه‌شده</span>`:''}<span><i style="border:2px dashed var(--pr);width:6px;height:6px"></i>برنامه‌ریزی‌شده</span>`;
- return `<div class="card">${calendarFrame({title:'تقویم شیفت‌ها',month:MN[c[1]-1],year:c[0],cells,previous:'onclick="calMove(-1)"',next:'onclick="calMove(1)"',extra:calChips(M),legend,monthSummary})}${M.single?'':`<p class="mu" style="font-size:12px;margin:8px 2px 0;line-height:1.9">برای دیدن وضعیت شیفت‌ها (در انتظار تأیید، تأییدشده، تسویه‌شده) یک داروخانه را انتخاب کن.</p>`}${S.planningCalendarError?'<p class="mu">نوبت‌های برنامه جدید بارگذاری نشدند.</p>':''}${sel}</div>`}
+ return `<div class="card">${calendarFrame({title:'تقویم شیفت‌ها',month:MN[c[1]-1],year:c[0],cells,previous:'onclick="calMove(-1)"',next:'onclick="calMove(1)"',extra:calChips(M),legend,monthSummary,monthAmount})}${M.single?'':`<p class="mu" style="font-size:12px;margin:8px 2px 0;line-height:1.9">برای دیدن وضعیت شیفت‌ها (در انتظار تأیید، تأییدشده، تسویه‌شده) یک داروخانه را انتخاب کن.</p>`}${S.planningCalendarError?'<p class="mu">نوبت‌های برنامه جدید بارگذاری نشدند.</p>':''}${sel}</div>`}
 const sfl=[['all','همه'],['pending','در انتظار تأیید'],['confirmed','تأییدشده'],['settled','تسویه‌شده'],['rejected','ردشده و ابطال‌شده']];
 function shF(s){const f=S.sf||'all';return f=='all'||(f=='settled'?shSt(s)=='s':f=='confirmed'?shSt(s)=='c':f=='rejected'?(s.status=='rejected'||s.status=='voided'||s.financial_voided):s.status=='pending')}
 const todK=()=>{const x=tj();return `${x[0]}/${pad(x[1])}/${pad(x[2])}`};
@@ -3895,7 +3901,7 @@ async function openUpcomingPlanning(id,day,pharmacy,incoming){
  try{
   const {mountRecurringPlans}=await import('./src/features/recurring-plans.mjs');
   if(!host.isConnected)return;
-  mountRecurringPlans(host,{...cfg,selectedDay:day,selectedOccurrence:id,compactSections:true,onInitialError:()=>{if(loading.isConnected)closeSheet(1,true);},openCategory:(title,sections)=>{ready=true;planningCategory(title,sections)},closeCategory:()=>{if($('#sh1')?.dataset.planningCategory)closeSheet(1,true)},pick:planningPick,pickOccurrence:planningPickOccurrence,openForm:planningOpenForm,closeForm:planningCloseForm,feedback:msg,onComplete:()=>home(),confirmNotPerformed:confirmPlanningNotPerformed,calendarFrame,calendarDayGrid,actionContent:menuRowContent,openReconciliationHistory:S.me?.role==='owner'?openOwnerReconciliationHistory:null,formatMoney:amount=>fmt(amount)+' '+RL(),moneyUnit:()=>RL(),toRials:value=>rateI(value,'hourly'),fromMoney:amount=>dvr(amount),conflictsFor:myPlanningConflicts,personName:id=>id===S.me?.id?S.me.full_name:MB.find(m=>m.user_id===id)?.name||''});
+  mountRecurringPlans(host,{...cfg,selectedDay:day,selectedOccurrence:id,compactSections:true,onInitialError:()=>{if(loading.isConnected)closeSheet(1,true);},openCategory:(title,sections)=>{ready=true;planningCategory(title,sections)},closeCategory:()=>{if($('#sh1')?.dataset.planningCategory)closeSheet(1,true)},pick:planningPick,pickPharmacy:pickShiftPharmacy,pickOccurrence:planningPickOccurrence,openForm:planningOpenForm,closeForm:planningCloseForm,feedback:msg,onComplete:()=>home(),confirmNotPerformed:confirmPlanningNotPerformed,calendarFrame,calendarDayGrid,actionContent:menuRowContent,openReconciliationHistory:S.me?.role==='owner'?openOwnerReconciliationHistory:null,formatMoney:amount=>fmt(amount)+' '+RL(),moneyUnit:()=>RL(),toRials:value=>rateI(value,'hourly'),fromMoney:amount=>dvr(amount),conflictsFor:myPlanningConflicts,personName:id=>id===S.me?.id?S.me.full_name:MB.find(m=>m.user_id===id)?.name||''});
  }catch(e){host.remove();if(loading.isConnected)closeSheet(1,true);msg('جزئیات نوبت قابل دریافت نیست.',1);}
 }
 function confirmPlanningNotPerformed(apply){askYes('انجام نشد','این شیفت انجام نشده است؟','ثبت انجام‌نشدن',apply);}
@@ -3903,13 +3909,33 @@ function confirmPlanningNotPerformed(apply){askYes('انجام نشد','این �
 function openFixedShift(){S.openFixed=true;goPg('pln');}
 const addRows=()=>{const settle=stRow();return `<div class="ph-shift-actions"><div class="gc np ph-shift-register">${fixedRegisterRow()}<div class="srow tap add" onclick="openShift()"><span class="plus">+</span><b>ثبت شیفت</b></div><div class="srow tap add" onclick="openImp()"><span class="plus">+</span><b>ثبت گروهی شیفت‌ها</b></div></div>`+planningLinks(false)+'</div>'+(settle?'<div class="gc np">'+settle+'</div>':'')};
 function openImp(){openSheet('ثبت گروهی شیفت‌ها',impCard())}
+function pickShiftPharmacy(select,readout){
+ if(!select||select.disabled)return;
+ const level=select.closest('#sh1')?2:1;
+ const options=[...select.options].map(option=>orow(option,select)).join('');
+ const sheet=openSheet('انتخاب داروخانه','<div class="gc">'+options+'</div>',level);
+ if(S.offlineOnly)sheet.dataset.offlineLocalSheet='1';
+ sheet.querySelectorAll('.srow[data-v]').forEach(row=>row.onclick=()=>{
+  closeSheet(level);
+  if(!select.isConnected||select.disabled||select.value===row.dataset.v)return;
+  select.value=row.dataset.v;
+  readout.textContent=select.selectedOptions[0]?.textContent||'';
+  select.dispatchEvent(new Event('change',{bubbles:true}));
+ });
+ return sheet;
+}
+function pharmacyPickerRow(id,choices,selected,onchange){
+ const label=choices.find(x=>String(x[0])===String(selected))?.[1]||choices[0]?.[1]||'';
+ return `<div class="srow tap shift-pharmacy-row" role="button" tabindex="0" aria-haspopup="dialog" onclick="pickShiftPharmacy(this.querySelector('select'),this.querySelector('b'))" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><span class="k">داروخانه</span><b class="v" id="v_${id}">${esc(label)}</b><select hidden id="${id}" onchange="${onchange}">${opt(choices,selected)}</select></div>`;
+}
+
 function openShift(editing=null){if((S.offlineOnly||!navigator.onLine)&&(editing||!offlinePrivateAuthoring()))return msg('در حالت آفلاین فقط ثبت شیفت شخصی امکان‌پذیر است.',1);const[y,mo,d]=editing?editing.shift_date.split('/').map(Number):tj(TEHRAN),ys=[];for(let i=1403;i<=1412;i++)ys.push([i,i]);
  const active=S.ms.filter(m=>!m.ended_at);
  const pharmacies=S.offlineOnly||!navigator.onLine?active.filter(m=>!m.pharmacies.owner_id):active;
  const pharmacy=editing?.pharmacy_id||(pharmacies.some(m=>m.pharmacy_id===S.cur)?S.cur:pharmacies[0]?.pharmacy_id);
  if(!pharmacy)return msg('داروخانهٔ فعالی برای ثبت شیفت وجود ندارد.',1);
  const pharmacyRow=!editing&&pharmacies.length>1
-  ?`<label class="srow shift-pharmacy-row"><span class="k">داروخانه</span><select id="f_pharmacy" onchange="shiftPharmacyChanged()">${opt(pharmacies.map(m=>[m.pharmacy_id,m.pharmacies.name]),pharmacy)}</select></label>`
+  ?pharmacyPickerRow('f_pharmacy',pharmacies.map(m=>[m.pharmacy_id,m.pharmacies.name]),pharmacy,'shiftPharmacyChanged()')
   :`<div class="srow shift-pharmacy-row"><span class="k">داروخانه</span><b class="v">${esc(phNm(pharmacy))}</b><input type="hidden" id="f_pharmacy" value="${esc(pharmacy)}"></div>`;
  const hr=phRate(pharmacy);
  const amtBlk=`<div id="f_locked" hidden><div class="gc"><div class="srow"><span class="k">نرخ ساعتی داروخانه برای این تاریخ</span><b id="f_hourly_rate"></b></div></div></div>

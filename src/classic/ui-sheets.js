@@ -99,7 +99,7 @@ async function openUpcomingPlanning(id,day,pharmacy,incoming){
  try{
   const {mountRecurringPlans}=await import('./src/features/recurring-plans.mjs');
   if(!host.isConnected)return;
-  mountRecurringPlans(host,{...cfg,selectedDay:day,selectedOccurrence:id,compactSections:true,onInitialError:()=>{if(loading.isConnected)closeSheet(1,true);},openCategory:(title,sections)=>{ready=true;planningCategory(title,sections)},closeCategory:()=>{if($('#sh1')?.dataset.planningCategory)closeSheet(1,true)},pick:planningPick,pickOccurrence:planningPickOccurrence,openForm:planningOpenForm,closeForm:planningCloseForm,feedback:msg,onComplete:()=>home(),confirmNotPerformed:confirmPlanningNotPerformed,calendarFrame,calendarDayGrid,actionContent:menuRowContent,openReconciliationHistory:S.me?.role==='owner'?openOwnerReconciliationHistory:null,formatMoney:amount=>fmt(amount)+' '+RL(),moneyUnit:()=>RL(),toRials:value=>rateI(value,'hourly'),fromMoney:amount=>dvr(amount),conflictsFor:myPlanningConflicts,personName:id=>id===S.me?.id?S.me.full_name:MB.find(m=>m.user_id===id)?.name||''});
+  mountRecurringPlans(host,{...cfg,selectedDay:day,selectedOccurrence:id,compactSections:true,onInitialError:()=>{if(loading.isConnected)closeSheet(1,true);},openCategory:(title,sections)=>{ready=true;planningCategory(title,sections)},closeCategory:()=>{if($('#sh1')?.dataset.planningCategory)closeSheet(1,true)},pick:planningPick,pickPharmacy:pickShiftPharmacy,pickOccurrence:planningPickOccurrence,openForm:planningOpenForm,closeForm:planningCloseForm,feedback:msg,onComplete:()=>home(),confirmNotPerformed:confirmPlanningNotPerformed,calendarFrame,calendarDayGrid,actionContent:menuRowContent,openReconciliationHistory:S.me?.role==='owner'?openOwnerReconciliationHistory:null,formatMoney:amount=>fmt(amount)+' '+RL(),moneyUnit:()=>RL(),toRials:value=>rateI(value,'hourly'),fromMoney:amount=>dvr(amount),conflictsFor:myPlanningConflicts,personName:id=>id===S.me?.id?S.me.full_name:MB.find(m=>m.user_id===id)?.name||''});
  }catch(e){host.remove();if(loading.isConnected)closeSheet(1,true);msg('جزئیات نوبت قابل دریافت نیست.',1);}
 }
 function confirmPlanningNotPerformed(apply){askYes('انجام نشد','این شیفت انجام نشده است؟','ثبت انجام‌نشدن',apply);}
@@ -107,13 +107,33 @@ function confirmPlanningNotPerformed(apply){askYes('انجام نشد','این �
 function openFixedShift(){S.openFixed=true;goPg('pln');}
 const addRows=()=>{const settle=stRow();return `<div class="ph-shift-actions"><div class="gc np ph-shift-register">${fixedRegisterRow()}<div class="srow tap add" onclick="openShift()"><span class="plus">+</span><b>ثبت شیفت</b></div><div class="srow tap add" onclick="openImp()"><span class="plus">+</span><b>ثبت گروهی شیفت‌ها</b></div></div>`+planningLinks(false)+'</div>'+(settle?'<div class="gc np">'+settle+'</div>':'')};
 function openImp(){openSheet('ثبت گروهی شیفت‌ها',impCard())}
+function pickShiftPharmacy(select,readout){
+ if(!select||select.disabled)return;
+ const level=select.closest('#sh1')?2:1;
+ const options=[...select.options].map(option=>orow(option,select)).join('');
+ const sheet=openSheet('انتخاب داروخانه','<div class="gc">'+options+'</div>',level);
+ if(S.offlineOnly)sheet.dataset.offlineLocalSheet='1';
+ sheet.querySelectorAll('.srow[data-v]').forEach(row=>row.onclick=()=>{
+  closeSheet(level);
+  if(!select.isConnected||select.disabled||select.value===row.dataset.v)return;
+  select.value=row.dataset.v;
+  readout.textContent=select.selectedOptions[0]?.textContent||'';
+  select.dispatchEvent(new Event('change',{bubbles:true}));
+ });
+ return sheet;
+}
+function pharmacyPickerRow(id,choices,selected,onchange){
+ const label=choices.find(x=>String(x[0])===String(selected))?.[1]||choices[0]?.[1]||'';
+ return `<div class="srow tap shift-pharmacy-row" role="button" tabindex="0" aria-haspopup="dialog" onclick="pickShiftPharmacy(this.querySelector('select'),this.querySelector('b'))" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><span class="k">داروخانه</span><b class="v" id="v_${id}">${esc(label)}</b><select hidden id="${id}" onchange="${onchange}">${opt(choices,selected)}</select></div>`;
+}
+
 function openShift(editing=null){if((S.offlineOnly||!navigator.onLine)&&(editing||!offlinePrivateAuthoring()))return msg('در حالت آفلاین فقط ثبت شیفت شخصی امکان‌پذیر است.',1);const[y,mo,d]=editing?editing.shift_date.split('/').map(Number):tj(TEHRAN),ys=[];for(let i=1403;i<=1412;i++)ys.push([i,i]);
  const active=S.ms.filter(m=>!m.ended_at);
  const pharmacies=S.offlineOnly||!navigator.onLine?active.filter(m=>!m.pharmacies.owner_id):active;
  const pharmacy=editing?.pharmacy_id||(pharmacies.some(m=>m.pharmacy_id===S.cur)?S.cur:pharmacies[0]?.pharmacy_id);
  if(!pharmacy)return msg('داروخانهٔ فعالی برای ثبت شیفت وجود ندارد.',1);
  const pharmacyRow=!editing&&pharmacies.length>1
-  ?`<label class="srow shift-pharmacy-row"><span class="k">داروخانه</span><select id="f_pharmacy" onchange="shiftPharmacyChanged()">${opt(pharmacies.map(m=>[m.pharmacy_id,m.pharmacies.name]),pharmacy)}</select></label>`
+  ?pharmacyPickerRow('f_pharmacy',pharmacies.map(m=>[m.pharmacy_id,m.pharmacies.name]),pharmacy,'shiftPharmacyChanged()')
   :`<div class="srow shift-pharmacy-row"><span class="k">داروخانه</span><b class="v">${esc(phNm(pharmacy))}</b><input type="hidden" id="f_pharmacy" value="${esc(pharmacy)}"></div>`;
  const hr=phRate(pharmacy);
  const amtBlk=`<div id="f_locked" hidden><div class="gc"><div class="srow"><span class="k">نرخ ساعتی داروخانه برای این تاریخ</span><b id="f_hourly_rate"></b></div></div></div>
