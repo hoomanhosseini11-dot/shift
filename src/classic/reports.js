@@ -72,9 +72,13 @@ function reportPaymentSheet(){
  panel.querySelectorAll('[data-copy-value]').forEach(button=>{button.onclick=()=>cpv(null,button.dataset.copyValue)})
 }
 function showSheet(h){const p=$('#pa');
- p.innerHTML=`<div class="pbar np"><button class="p" onclick="sheetPdf()">ذخیره PDF / چاپ</button><button type="button" id="reportPay" hidden onclick="reportPaymentSheet()">اطلاعات پرداخت</button><button onclick="closePrint()">بستن</button>${isIOS()?'<span id="pdfHint" class="mu"></span>':''}</div>`+h;
+ p.innerHTML=`<div class="pbar np"><button type="button" class="p" onclick="sheetPdf()">ذخیره PDF / چاپ</button><button type="button" id="reportPay" hidden onclick="reportPaymentSheet()">اطلاعات پرداخت</button><button type="button" id="reportClose">بستن</button>${isIOS()?'<span id="pdfHint" class="mu"></span>':''}</div><div class="print-content">${h}</div>`;
+ $('#reportClose').addEventListener('click',()=>closePrint());
  $('#reportPay').hidden=!p.querySelector('[data-report-bank]');
- window._pdfFile=null;window._pdfSt=null;window._pdfFails=0;p.hidden=false;p.scrollTop=0;document.body.style.overflow='hidden';if(isIOS())pdfPrep()}
+ window._pdfFile=null;window._pdfSt=null;window._pdfFails=0;p.hidden=false;p.querySelector('.print-content').scrollTop=0;document.body.style.overflow='hidden';
+ hsync();
+ if(isIOS())pdfPrep()
+}
 function closePrint(){$('#pa').hidden=true;document.body.style.overflow='';window._pdfFile=null;window._pdfSt=null;window._pdfTok=(window._pdfTok||0)+1}
 function isIOS(){return /iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform=='MacIntel'&&navigator.maxTouchPoints>1)}
 function ldJs(u){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>{e.remove();no(new Error('load'))};document.head.appendChild(e)})}
@@ -96,6 +100,7 @@ async function pdfPrep(){
  let host;
  try{
   await new Promise(r=>setTimeout(r,80));
+  if(window._pdfTok!=tok)return;
   await pdfLibs();
   try{await document.fonts.ready}catch(e){}
   if(window._pdfTok!=tok)return;
@@ -111,6 +116,7 @@ async function pdfPrep(){
    const card=c.querySelector('[data-pdf-card]');
    const cardBox=card?.getBoundingClientRect(),sheetBox=card&&c.getBoundingClientRect();
    const cv=await window.html2canvas(c,{scale:2,backgroundColor:'#ffffff',useCORS:true,logging:false,windowWidth:794});
+   if(window._pdfTok!=tok)return;
    const hh=cv.height*W/cv.width;
    if(!first)doc.addPage();first=0;
    const firstPage=doc.getNumberOfPages(),pagePixels=Math.floor(H*cv.width/W);

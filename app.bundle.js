@@ -842,7 +842,7 @@ async function chPw(){const c=$('#pf_c').value,v=$('#pf_p').value,w=$('#pf_p2').
  const r=await sb.auth.updateUser({password:v});if(r.error)return fail(r.error);['pf_c','pf_p','pf_p2'].forEach(i=>$('#'+i).value='');msg('رمز عبور تغییر کرد')}
 const EYE='<button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>';
 const pwRow=(id,k,ac)=>`<div class="srow"><span class="k">${k}</span><input id="${id}" type="password" dir="ltr" autocomplete="${ac}">${EYE}</div>`;
-const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.131';
+const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.132';
 const ciOn=()=>{try{return localStorage.getItem('ci_on')=='1'}catch(e){return false}};
 function ciTog(){try{localStorage.setItem('ci_on',ciOn()?'0':'1')}catch(e){}home()}
 function pfHead(){const me=S.me,isPh=me.role=='pharmacist',em=S.email||'',un=S.me.username||(em.endsWith('@'+UDOM)?em.slice(0,-(UDOM.length+1)):em);
@@ -2681,9 +2681,13 @@ function reportPaymentSheet(){
  panel.querySelectorAll('[data-copy-value]').forEach(button=>{button.onclick=()=>cpv(null,button.dataset.copyValue)})
 }
 function showSheet(h){const p=$('#pa');
- p.innerHTML=`<div class="pbar np"><button class="p" onclick="sheetPdf()">ذخیره PDF / چاپ</button><button type="button" id="reportPay" hidden onclick="reportPaymentSheet()">اطلاعات پرداخت</button><button onclick="closePrint()">بستن</button>${isIOS()?'<span id="pdfHint" class="mu"></span>':''}</div>`+h;
+ p.innerHTML=`<div class="pbar np"><button type="button" class="p" onclick="sheetPdf()">ذخیره PDF / چاپ</button><button type="button" id="reportPay" hidden onclick="reportPaymentSheet()">اطلاعات پرداخت</button><button type="button" id="reportClose">بستن</button>${isIOS()?'<span id="pdfHint" class="mu"></span>':''}</div><div class="print-content">${h}</div>`;
+ $('#reportClose').addEventListener('click',()=>closePrint());
  $('#reportPay').hidden=!p.querySelector('[data-report-bank]');
- window._pdfFile=null;window._pdfSt=null;window._pdfFails=0;p.hidden=false;p.scrollTop=0;document.body.style.overflow='hidden';if(isIOS())pdfPrep()}
+ window._pdfFile=null;window._pdfSt=null;window._pdfFails=0;p.hidden=false;p.querySelector('.print-content').scrollTop=0;document.body.style.overflow='hidden';
+ hsync();
+ if(isIOS())pdfPrep()
+}
 function closePrint(){$('#pa').hidden=true;document.body.style.overflow='';window._pdfFile=null;window._pdfSt=null;window._pdfTok=(window._pdfTok||0)+1}
 function isIOS(){return /iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform=='MacIntel'&&navigator.maxTouchPoints>1)}
 function ldJs(u){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>{e.remove();no(new Error('load'))};document.head.appendChild(e)})}
@@ -2705,6 +2709,7 @@ async function pdfPrep(){
  let host;
  try{
   await new Promise(r=>setTimeout(r,80));
+  if(window._pdfTok!=tok)return;
   await pdfLibs();
   try{await document.fonts.ready}catch(e){}
   if(window._pdfTok!=tok)return;
@@ -2720,6 +2725,7 @@ async function pdfPrep(){
    const card=c.querySelector('[data-pdf-card]');
    const cardBox=card?.getBoundingClientRect(),sheetBox=card&&c.getBoundingClientRect();
    const cv=await window.html2canvas(c,{scale:2,backgroundColor:'#ffffff',useCORS:true,logging:false,windowWidth:794});
+   if(window._pdfTok!=tok)return;
    const hh=cv.height*W/cv.width;
    if(!first)doc.addPage();first=0;
    const firstPage=doc.getNumberOfPages(),pagePixels=Math.floor(H*cv.width/W);
@@ -4269,7 +4275,7 @@ async function stSave(){const b=$('#st_ok');if(!b||b.disabled)return;const L=stL
  if(ok)quick(`${pn(L.length)} شیفت تسویه شد`);else b.disabled=false}
 
 /* ===== دکمهٔ عقب گوشی و سوایپ عقب: هر لایهٔ باز یک ورودی در تاریخچه ===== */
-const H={d:0,skip:0,at:0};
+const H={d:0,pending:null};
 function hLayers(){const L=[];if(typeof S=='undefined'||!S||!S.me)return L;
  if(S.pg&&S.pg!='home')L.push('pg');if(S.pg=='pf'&&S.pfp)L.push('pfp');
  const pa=document.getElementById('pa');if(pa&&!pa.hidden)L.push('pa');
@@ -4279,21 +4285,27 @@ function hClose(){const L=hLayers(),t=L[L.length-1];
  else if(t=='pa')closePrint();
  else if(t=='pfp'){if(S.pfp=='nt'){S.pfp=null;S.pg='home'}else S.pfp=null;home();window.scrollTo(0,0)}
  else if(t=='pg'){S.pfp=null;S.pg='home';home();window.scrollTo(0,0)}}
-function hsync(){const d=hLayers().length;
+function hsync(){
+ // Wait for the active entry to change before pushing a newly opened layer.
+ if(H.pending!==null)return;
+ const d=hLayers().length;
  if(d>H.d){for(let k=H.d+1;k<=d;k++)history.pushState({i:k},'');H.d=d}
- else if(d<H.d){const n=H.d-d;H.d=d;if(H.skip>0&&Date.now()-H.at>1500)H.skip=0;H.skip++;H.at=Date.now();history.go(-n)}}
+ else if(d<H.d){H.pending=d;history.go(d-H.d)}
+}
 let _hT=0;function hSched(){clearTimeout(_hT);_hT=setTimeout(hsync,0)}
 addEventListener('popstate',e=>{
- if(H.skip>0){H.skip--;return}
  const i=(e.state&&e.state.i)||0;
- if(i>=H.d){H.d=i;hSched();return}
- let n=6;while(hLayers().length>i&&n-->0)hClose();
+ const reachedPending=H.pending===i;
+ H.pending=null;
+ if(!reachedPending&&i<H.d){
+  let n=6;while(hLayers().length>i&&n-->0)hClose();
+ }
  H.d=i;hSched()});
 {const _os=openSheet;openSheet=function(){const w=_os.apply(this,arguments);hSched();return w};
  const _cs=closeSheet;closeSheet=function(lv,now){const w=document.getElementById('sh'+lv);if(w&&!now)w.dataset.cl='1';const r=_cs.apply(this,arguments);hSched();return r};
  const _cp=closePrint;closePrint=function(){const r=_cp.apply(this,arguments);hSched();return r};
  const pa=document.getElementById('pa');if(pa)new MutationObserver(hSched).observe(pa,{attributes:true,attributeFilter:['hidden']})}
-try{const st=history.state;if(st&&st.i>0){H.skip=1;H.at=Date.now();history.go(-st.i)}else history.replaceState({i:0},'')}catch(e){}
+try{const st=history.state;if(st&&st.i>0){H.d=st.i;H.pending=0;history.go(-st.i)}else history.replaceState({i:0},'')}catch(e){H.d=0;H.pending=null}
 
 function polishVisibleText(root){if(!root||root.closest?.('script,style,textarea,input,select,[contenteditable]'))return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){if(!n.parentElement||n.parentElement.closest('script,style,textarea,input,select,[contenteditable],.bank-copy,a[href],.copyable,.latin'))continue;let v=n.nodeValue;v=v.replace(/([0-9۰-۹]{1,2}:[0-9۰-۹]{2})\s*[–—-]\s*([0-9۰-۹]{1,2}:[0-9۰-۹]{2})/g,'\u2067$1 تا $2\u2069').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]);if(v!==n.nodeValue)n.nodeValue=v;}}
 const uiPolishObserver=new MutationObserver(records=>{for(const x of records){if(x.type==='characterData'){if(x.target.parentElement)polishVisibleText(x.target.parentElement);}else for(const n of x.addedNodes){if(n.nodeType===1)polishVisibleText(n);else if(n.nodeType===3&&n.parentElement)polishVisibleText(n.parentElement);}}});
