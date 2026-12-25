@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "ir.pharmashift.app",
+        "sha256_cert_fingerprints": ["58:05:1F:E2:C4:BA:08:88:C7:93:21:34:32:7F:DF:A9:26:D6:38:9A:E1:60:4A:C6:7D:6F:4E:FF:25:83:47:32"]
+      }
+    }]
