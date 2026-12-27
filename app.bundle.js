@@ -123,9 +123,12 @@ const TERMS_INTENT_MS=30*60*1000;
 
 const legalLinks=()=>`<nav class="legal-links" aria-label="اسناد حقوقی">
  <a href="terms.html" target="_blank" rel="noopener">شرایط استفاده<span class="legal-sr"> (در زبانهٔ جدید)</span></a>
+ <span class="legal-separator" aria-hidden="true">·</span>
  <a href="privacy.html" target="_blank" rel="noopener">حریم خصوصی<span class="legal-sr"> (در زبانهٔ جدید)</span></a>
 </nav>`;
-const publicSupportLink=()=>`<p class="mu">برای مشکل ورود، به <a dir="ltr" href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a> ایمیل بزنید.</p>`;
+const supportEmailLink=()=>`<a class="support-email-link" href="mailto:${SUPPORT_EMAIL}">تماس با پشتیبانی</a>`;
+const publicSupportLink=()=>`<p class="public-support">مشکلی در ورود دارید؟ ${supportEmailLink()}</p>`;
+const publicLegalFooter=()=>`<footer class="public-legal-footer">${legalLinks()}${publicSupportLink()}</footer>`;
 const termsCheckbox=()=>`<label class="legal-accept" for="terms_accept">
  <input id="terms_accept" type="checkbox" required>
  <span>شرایط استفادهٔ فارماشیفت را می‌پذیرم.</span>
@@ -207,7 +210,7 @@ function showTermsUnavailable(user,signal){
  finHide();
  $('#app').innerHTML=`<main class="ob"><h1>بررسی دسترسی حساب</h1>
   <p role="status">وضعیت دسترسی حساب بررسی نشد. اتصال را بررسی کنید و دوباره تلاش کنید.</p>
-  ${legalLinks()}<button type="button" class="p bigp" id="terms_retry">تلاش دوباره</button>
+  ${publicLegalFooter()}<button type="button" class="p bigp" id="terms_retry">تلاش دوباره</button>
   <button type="button" class="bigp" onclick="logout()">خروج از حساب</button></main>`;
  const button=$('#terms_retry');
  button.onclick=async()=>{
@@ -221,7 +224,7 @@ function showTermsOnboarding(user,signal,error=''){
  finHide();
  $('#app').innerHTML=`<main class="ob"><h1>شرایط استفاده</h1>
   <p>پیش از تکمیل حساب، شرایط استفاده و حریم خصوصی را مطالعه کنید.</p>
-  ${legalLinks()}${termsCheckbox()}
+  ${publicLegalFooter()}${termsCheckbox()}
   <p id="terms_status" role="status">${error}</p>
   <button type="button" class="p bigp" id="terms_save">ثبت پذیرش و ادامه</button>
   <button type="button" class="bigp" onclick="logout()">خروج از حساب</button></main>`;
@@ -275,10 +278,10 @@ function authView(){if(S.wel)return welView();const su=S.tab=='signup';
   <div class="srow"><label class="k" for="a_u">${su?'ایمیل':'ایمیل یا نام کاربری'}</label><input id="a_u" dir="ltr" autocapitalize="none" autocomplete="username"></div>
   <div class="srow"><label class="k" for="a_p">رمز عبور</label><input id="a_p" type="password" dir="ltr" autocomplete="${su?'new-password':'current-password'}" onkeydown="if(event.key=='Enter')authGo()"><button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
  <div class="cw ${su?'open':''}" id="au_h"><div><p class="mu hint">ایمیل معتبر برای تأیید و بازیابی حساب لازم است.<br>رمز عبور: حداقل ۸ کاراکتر<br>نام کاربری را پس از تأیید ایمیل تعیین کنید.</p></div></div>
- ${legalLinks()}${publicSupportLink()}${su?termsCheckbox():''}
+ ${su?publicLegalFooter()+termsCheckbox():''}
  <button class="p bigp" id="au_b"${su?'':' data-nobusy="1"'} onclick="authGo()">${su?'ساخت حساب':'ورود'}</button>
  <div class="au-or"><span>یا</span></div><button type="button" class="gbtn" onclick="googleGo()"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.2 5.5-4.7 7.2l7.6 5.9c4.4-4.1 6.9-10.1 6.9-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg><span>ادامه با گوگل</span></button>
- <div class="cw ${su?'':'open'}" id="au_f"><div><p style="text-align:center;margin-top:14px"><a href="#" onclick="forgot();return false">رمز را فراموش کرده‌اید؟</a></p></div></div></div>`;syncLoginButton()}
+ <div class="cw ${su?'':'open'}" id="au_f"><div><p style="text-align:center;margin-top:14px"><a href="#" onclick="forgot();return false">رمز را فراموش کرده‌اید؟</a></p></div></div>${su?'':publicLegalFooter()}</div>`;syncLoginButton()}
 const authGo=()=>S.tab=='signup'?doSignup():doLogin();
 function authApply(){const su=S.tab=='signup';['au_r','au_n','au_h'].forEach(id=>{const e=$('#'+id);if(e)e.classList.toggle('open',su)});const f=$('#au_f');if(f)f.classList.toggle('open',!su);const b=$('#au_b');if(b)b.textContent=su?'ساخت حساب':'ورود';const p=$('#a_p');if(p)p.autocomplete=su?'new-password':'current-password'}
 const tp=b=>{const i=b.previousElementSibling,show=i.type==='password';i.type=show?'text':'password';b.setAttribute('aria-label',show?'مخفی کردن رمز':'نمایش رمز');b.setAttribute('aria-pressed',String(show));const svg=b.querySelector('svg');if(svg){svg.querySelector('.eye-slash')?.remove();if(show){const slash=document.createElementNS('http://www.w3.org/2000/svg','path');slash.setAttribute('d','M3 3L21 21');slash.setAttribute('class','eye-slash');svg.appendChild(slash)}};};
@@ -375,7 +378,7 @@ async function doSignup(){const raw=fa($('#a_u').value).trim().toLowerCase(),nam
 
 // ---------- خوش‌آمد و ثبت‌نام مرحله‌ای ----------
 const GSVG='<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.2 5.5-4.7 7.2l7.6 5.9c4.4-4.1 6.9-10.1 6.9-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>';
-function welView(){$('#app').innerHTML=`<div class="wl"><div class="wl-m"><div class="logo br">${LOGO}</div><h1>${APP}</h1><p class="wl-t">فضای کاری دیجیتال مسئولین فنی و مؤسسان داروخانه؛ <b>از برنامه‌ریزی شیفت تا تسویه‌حساب.</b></p></div><div class="wl-b"><div class="wl-r"><button class="p bigp" onclick="startSU()">ثبت‌نام</button><button class="bigp wl-s" onclick="S.wel=0;S.tab='login';authView()">ورود</button></div><button type="button" class="gbtn" onclick="googleGo()">${GSVG}<span>ادامه با گوگل</span></button>${legalLinks()}${publicSupportLink()}</div></div>`}
+function welView(){$('#app').innerHTML=`<div class="wl"><div class="wl-m"><div class="logo br">${LOGO}</div><h1>${APP}</h1><p class="wl-t">فضای کاری دیجیتال مسئولین فنی و مؤسسان داروخانه؛ <b>از برنامه‌ریزی شیفت تا تسویه‌حساب.</b></p></div><div class="wl-b"><div class="wl-r"><button class="p bigp" onclick="startSU()">ثبت‌نام</button><button class="bigp wl-s" onclick="S.wel=0;S.tab='login';authView()">ورود</button></div><button type="button" class="gbtn" onclick="googleGo()">${GSVG}<span>ادامه با گوگل</span></button>${publicLegalFooter()}</div></div>`}
 let SU={st:0,role:'pharmacist',name:'',first:'',last:'',prov:'',phone:'',u:'',p:''};const SUN=3;
 const nPh=v=>{v=fa(v).replace(/\D/g,'');if(v.startsWith('0098'))v=v.slice(4);else if(v.startsWith('98'))v=v.slice(2);if(v[0]!='0')v='0'+v;return/^09\d{9}$/.test(v)?v:''};
 function startSU(){S.wel=0;SU={st:0,role:'pharmacist',name:'',first:'',last:'',prov:'',phone:'',u:'',p:''};suView()}
@@ -386,7 +389,7 @@ function suView(){const i=SU.st;let t,s,h;
  if(i==0){t='نقش خود را انتخاب کنید.';s='فارماشیفت را متناسب با فعالیت حرفه‌ای خود تجربه کنید.';h=[['pharmacist','مسئول فنی','شیفت‌هایم را ثبت و پیگیری می‌کنم'],['owner','مؤسس','داروخانه دارم و شیفت‌ها را تأیید می‌کنم']].map(o=>`<div class="opt ${SU.role==o[0]?'on':''}" onclick="SU.role='${o[0]}';suView()"><div><b>${o[1]}</b><span>${o[2]}</span></div><i></i></div>`).join('')}
  else if(i==1){t='مشخصات شما';s='برای ورود و اطلاع‌رسانی استفاده می‌شود و برای دیگران نمایش داده نمی‌شود.';h=`<div class="gc"><div class="srow"><label class="k" for="su_first">نام</label><input id="su_first" autocomplete="given-name" value="${esc(SU.first)}"></div><div class="srow"><label class="k" for="su_last">نام خانوادگی</label><input id="su_last" autocomplete="family-name" value="${esc(SU.last)}"></div>${PROVROW()}</div>`}
  else{t='اطلاعات ورود';s='با اینها وارد برنامه می‌شوید.';h=`<div class="gc"><div class="srow"><label class="k" for="su_u">ایمیل</label><input id="su_u" type="email" dir="ltr" autocapitalize="none" autocomplete="email" value="${esc(SU.u)}"></div><div class="srow"><label class="k" for="su_p">رمز عبور</label><input id="su_p" type="password" dir="ltr" autocomplete="new-password" onkeydown="if(event.key=='Enter')suNext()">${EYE}</div></div><p class="mu hint">ایمیل معتبر برای تأیید و بازیابی حساب لازم است.<br>رمز عبور: حداقل ۸ کاراکتر<br>نام کاربری را پس از تأیید ایمیل تعیین کنید.</p>`}
- $('#app').innerHTML=`<div class="ob su"><div class="su-t"><button type="button" class="su-bk" onclick="suBack()" aria-label="برگشت"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button><div class="su-bar"><b style="width:${(i+1)/SUN*100}%"></b></div><span class="su-n">${i+1}/${SUN}</span></div><h1>${t}</h1><p class="mu">${s}</p>${h}${legalLinks()}${i===SUN-1?termsCheckbox():''}<button class="p bigp" style="margin-top:6px" onclick="suNext()">${i==SUN-1?'ساخت حساب':'ادامه'}</button>${i===SUN-1?googleSignupButton():''}</div>`;if(i===SUN-1&&SU.p)$('#su_p').value=SU.p;}
+ $('#app').innerHTML=`<div class="ob su"><div class="su-t"><button type="button" class="su-bk" onclick="suBack()" aria-label="برگشت"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button><div class="su-bar"><b style="width:${(i+1)/SUN*100}%"></b></div><span class="su-n">${i+1}/${SUN}</span></div><h1>${t}</h1><p class="mu">${s}</p>${h}${i===SUN-1?publicLegalFooter()+termsCheckbox():''}<button class="p bigp" style="margin-top:6px" onclick="suNext()">${i==SUN-1?'ساخت حساب':'ادامه'}</button>${i===SUN-1?googleSignupButton():publicLegalFooter()}</div>`;if(i===SUN-1&&SU.p)$('#su_p').value=SU.p;}
 function suBack(){suSave();if(SU.st==0){S.wel=1;return authView()}SU.st--;suView()}
 const pfa=s=>String(s).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/\s+/g,' ').trim();
 const persianNamePart=s=>s.split(' ').every(word=>/^[\u0621-\u063A\u0641-\u064A\u067E\u0686\u0698\u06A9\u06AF\u06CC]+(?:\u200c[\u0621-\u063A\u0641-\u064A\u067E\u0686\u0698\u06A9\u06AF\u06CC]+)*$/.test(word));
@@ -842,7 +845,7 @@ async function chPw(){const c=$('#pf_c').value,v=$('#pf_p').value,w=$('#pf_p2').
  const r=await sb.auth.updateUser({password:v});if(r.error)return fail(r.error);['pf_c','pf_p','pf_p2'].forEach(i=>$('#'+i).value='');msg('رمز عبور تغییر کرد')}
 const EYE='<button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>';
 const pwRow=(id,k,ac)=>`<div class="srow"><span class="k">${k}</span><input id="${id}" type="password" dir="ltr" autocomplete="${ac}">${EYE}</div>`;
-const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.134';
+const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.136';
 const ciOn=()=>{try{return localStorage.getItem('ci_on')=='1'}catch(e){return false}};
 function ciTog(){try{localStorage.setItem('ci_on',ciOn()?'0':'1')}catch(e){}home()}
 function pfHead(){const me=S.me,isPh=me.role=='pharmacist',em=S.email||'',un=S.me.username||(em.endsWith('@'+UDOM)?em.slice(0,-(UDOM.length+1)):em);
@@ -3270,7 +3273,7 @@ function supCard(){const s=SUPPORT,o=[];
  ${o.length?`<div class="mg support-external">${o.join('')}</div>`:''}${s.hours?`<p class="mu support-hours">پاسخ‌گویی: ${esc(s.hours)}</p>`:''}
  </section>
  <section class="support-contact"><div class="gt">درخواست حریم خصوصی</div>
- <div class="card support-ticket-card"><p class="mu">برای دسترسی، اصلاح یا حذف اطلاعات درخواست ثبت کنید. اگر به حساب دسترسی ندارید، به <a dir="ltr" href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a> ایمیل بزنید.</p>
+ <div class="card support-ticket-card"><p class="mu">برای دسترسی، اصلاح یا حذف اطلاعات درخواست ثبت کنید. اگر به حساب دسترسی ندارید: ${supportEmailLink()}</p>
  <div class="support-actions"><button type="button" class="support-secondary" onclick="supportTicketOpen('privacy')">ثبت درخواست حریم خصوصی</button></div></div>
  </section>
  <section class="support-report"><div class="gt">گزارش باگ</div><div class="card support-diagnostic-card"><p class="mu">بخش خطا، مراحل و نتیجه را ثبت کنید. فقط نسخهٔ برنامه و نوع کلی دستگاه به اطلاعات فنی اضافه می‌شود.</p><div class="support-actions"><button type="button" class="p support-primary" onclick="supportBugOpen()">ثبت گزارش باگ</button><button type="button" class="support-secondary" onclick="supCopy(this)">کپی نسخه و نوع دستگاه</button></div></div></section>

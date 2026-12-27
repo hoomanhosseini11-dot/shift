@@ -5,9 +5,12 @@ const TERMS_INTENT_MS=30*60*1000;
 
 const legalLinks=()=>`<nav class="legal-links" aria-label="اسناد حقوقی">
  <a href="terms.html" target="_blank" rel="noopener">شرایط استفاده<span class="legal-sr"> (در زبانهٔ جدید)</span></a>
+ <span class="legal-separator" aria-hidden="true">·</span>
  <a href="privacy.html" target="_blank" rel="noopener">حریم خصوصی<span class="legal-sr"> (در زبانهٔ جدید)</span></a>
 </nav>`;
-const publicSupportLink=()=>`<p class="mu">برای مشکل ورود، به <a dir="ltr" href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a> ایمیل بزنید.</p>`;
+const supportEmailLink=()=>`<a class="support-email-link" href="mailto:${SUPPORT_EMAIL}">تماس با پشتیبانی</a>`;
+const publicSupportLink=()=>`<p class="public-support">مشکلی در ورود دارید؟ ${supportEmailLink()}</p>`;
+const publicLegalFooter=()=>`<footer class="public-legal-footer">${legalLinks()}${publicSupportLink()}</footer>`;
 const termsCheckbox=()=>`<label class="legal-accept" for="terms_accept">
  <input id="terms_accept" type="checkbox" required>
  <span>شرایط استفادهٔ فارماشیفت را می‌پذیرم.</span>
@@ -89,7 +92,7 @@ function showTermsUnavailable(user,signal){
  finHide();
  $('#app').innerHTML=`<main class="ob"><h1>بررسی دسترسی حساب</h1>
   <p role="status">وضعیت دسترسی حساب بررسی نشد. اتصال را بررسی کنید و دوباره تلاش کنید.</p>
-  ${legalLinks()}<button type="button" class="p bigp" id="terms_retry">تلاش دوباره</button>
+  ${publicLegalFooter()}<button type="button" class="p bigp" id="terms_retry">تلاش دوباره</button>
   <button type="button" class="bigp" onclick="logout()">خروج از حساب</button></main>`;
  const button=$('#terms_retry');
  button.onclick=async()=>{
@@ -103,7 +106,7 @@ function showTermsOnboarding(user,signal,error=''){
  finHide();
  $('#app').innerHTML=`<main class="ob"><h1>شرایط استفاده</h1>
   <p>پیش از تکمیل حساب، شرایط استفاده و حریم خصوصی را مطالعه کنید.</p>
-  ${legalLinks()}${termsCheckbox()}
+  ${publicLegalFooter()}${termsCheckbox()}
   <p id="terms_status" role="status">${error}</p>
   <button type="button" class="p bigp" id="terms_save">ثبت پذیرش و ادامه</button>
   <button type="button" class="bigp" onclick="logout()">خروج از حساب</button></main>`;

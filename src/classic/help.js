@@ -84,7 +84,7 @@ function supCard(){const s=SUPPORT,o=[];
  ${o.length?`<div class="mg support-external">${o.join('')}</div>`:''}${s.hours?`<p class="mu support-hours">پاسخ‌گویی: ${esc(s.hours)}</p>`:''}
  </section>
  <section class="support-contact"><div class="gt">درخواست حریم خصوصی</div>
- <div class="card support-ticket-card"><p class="mu">برای دسترسی، اصلاح یا حذف اطلاعات درخواست ثبت کنید. اگر به حساب دسترسی ندارید، به <a dir="ltr" href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a> ایمیل بزنید.</p>
+ <div class="card support-ticket-card"><p class="mu">برای دسترسی، اصلاح یا حذف اطلاعات درخواست ثبت کنید. اگر به حساب دسترسی ندارید: ${supportEmailLink()}</p>
  <div class="support-actions"><button type="button" class="support-secondary" onclick="supportTicketOpen('privacy')">ثبت درخواست حریم خصوصی</button></div></div>
  </section>
  <section class="support-report"><div class="gt">گزارش باگ</div><div class="card support-diagnostic-card"><p class="mu">بخش خطا، مراحل و نتیجه را ثبت کنید. فقط نسخهٔ برنامه و نوع کلی دستگاه به اطلاعات فنی اضافه می‌شود.</p><div class="support-actions"><button type="button" class="p support-primary" onclick="supportBugOpen()">ثبت گزارش باگ</button><button type="button" class="support-secondary" onclick="supCopy(this)">کپی نسخه و نوع دستگاه</button></div></div></section>

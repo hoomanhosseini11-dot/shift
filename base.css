@@ -982,9 +982,7 @@ html:has(.wl),html:has(.wl) body{overflow:hidden!important;height:100dvh;overscr
 }
 
 /* Public legal documents and consent controls share the app palette and type. */
-.legal-links{display:flex;flex-wrap:wrap;justify-content:center;gap:.25rem 1rem;margin:12px 0;font-size:14px}
-.legal-links a,.legal-page a{color:var(--pr);text-decoration:underline;text-underline-offset:.2em;overflow-wrap:anywhere}
-.legal-links a{display:inline-flex;align-items:center;min-height:44px}
+.legal-page a{color:var(--pr);text-decoration:underline;text-underline-offset:.2em;overflow-wrap:anywhere}
 .legal-links a:focus-visible,.legal-page a:focus-visible,.legal-accept input:focus-visible{outline:2px solid var(--pr);outline-offset:3px}
 .legal-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .legal-accept{display:flex;align-items:center;gap:.65rem;min-height:48px;margin:0 0 10px;text-align:start;font-size:14px;cursor:pointer}
@@ -1008,3 +1006,15 @@ html:has(.wl),html:has(.wl) body{overflow:hidden!important;height:100dvh;overscr
 .quick-start li + li{margin-block-start:10px}
 .quick-start li p{margin-block:2px 0}
 .quick-start button{min-height:44px}
+
+/* Shared compact legal and support links */
+.legal-links{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:0 7px;margin:2px 0;font-size:12px;line-height:1.5;text-align:center}
+.legal-links a{display:inline-flex;align-items:center;min-height:40px;color:var(--pr);text-decoration:none;overflow-wrap:anywhere;padding-inline:4px}
+.legal-separator{color:var(--mu);pointer-events:none}
+.public-legal-footer{display:flex;flex-direction:column;align-items:center;gap:0;margin:2px 0;text-align:center}
+.public-legal-footer .legal-links{margin:0}
+.public-support{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;column-gap:5px;margin:0;color:var(--mu);font-size:12px;line-height:1.5;text-align:center}
+.support-email-link{color:var(--pr);text-decoration:none;font-weight:600;overflow-wrap:anywhere}
+.public-support .support-email-link{display:inline-flex;align-items:center;min-height:40px}
+.legal-page .legal-links a,.legal-page .support-email-link{color:var(--pr);text-decoration:none}
+.legal-links a:focus-visible,.support-email-link:focus-visible{outline:2px solid var(--pr);outline-offset:2px;border-radius:4px}
