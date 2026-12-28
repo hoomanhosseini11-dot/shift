@@ -6,9 +6,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="supported-color-schemes" content="light dark">
-<script>try{var _t=localStorage.getItem("theme")||"auto",_d=_t=="dark"||_t=="navy"||(_t=="auto"&&matchMedia("(prefers-color-scheme: dark)").matches),_m=document.querySelector("meta[name=color-scheme]");if(_m)_m.content=_t=="light"?"only light":(_d?"only dark":"light dark")}catch(e){}</script>
+<meta name="theme-color" content="#f3f3f4">
+<script>try{var _t=localStorage.getItem("theme")||"auto",_d=_t=="dark"||_t=="navy"||(_t=="auto"&&matchMedia("(prefers-color-scheme: dark)").matches),_m=document.querySelector("meta[name=color-scheme]"),_tc=document.querySelector("meta[name=theme-color]");if(_m)_m.content=_t=="light"?"only light":(_d?"dark":"light dark");if(_tc)_tc.content=_d?(_t=="navy"?"#0e1621":"#14171a"):"#f3f3f4"}catch(e){}</script>
 <title>فارماشیفت</title>
-<meta name="theme-color" content="#0b6e66">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="description" content="فارماشیفت — ثبت شیفت، تسویه و گزارش برای مسئولین فنی و مؤسسان">
 <meta name="mobile-web-app-capable" content="yes">
@@ -285,7 +285,7 @@ document.addEventListener('DOMContentLoaded',function(){var a=document.getElemen
 <script>
 (function(){
   var loader=document.getElementById('ld'),label=document.getElementById('ldt');
-  var version='2.8.137',registration,registering=false,updateReload=false;
+  var version='2.8.138',registration,registering=false,updateReload=false;
   function message(text){if(loader&&loader.isConnected){label.textContent=text;loader.classList.add('sl')}}
   function register(){
     if(!('serviceWorker' in navigator)||registering)return;
