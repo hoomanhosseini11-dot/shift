@@ -190,13 +190,34 @@ const googlePolicyReady=import('./src/domain/google-account.mjs');
 const GOOGLE_INTENT='ps_google_intent',GOOGLE_NEW='ps_google_new_uid';
 let googleBusy=false;
 function googleClear(){try{sessionStorage.removeItem(GOOGLE_INTENT);sessionStorage.removeItem(GOOGLE_NEW)}catch(_){}}
+const isCapNative=()=>!!(window.Capacitor?.isNativePlatform?.());
+const oauthRedirect=()=>isCapNative()?'ir.pharmashift.app://auth-callback':(location.origin+location.pathname);
+async function openOAuthResult(r){
+ if(r.error)return r;
+ if(isCapNative()&&r.data?.url&&window.Capacitor?.Plugins?.Browser?.open){
+  await window.Capacitor.Plugins.Browser.open({url:r.data.url});
+ }
+ return r;
+}
+if(isCapNative()&&window.Capacitor?.Plugins?.App?.addListener){
+ window.Capacitor.Plugins.App.addListener('appUrlOpen',async({url})=>{
+  if(!url||!url.startsWith('ir.pharmashift.app://auth-callback'))return;
+  try{await window.Capacitor.Plugins.Browser?.close?.()}catch(_){}
+  try{
+   const u=new URL(url),code=u.searchParams.get('code');
+   if(code){await sb.auth.exchangeCodeForSession(code);return;}
+   const h=new URLSearchParams((u.hash||'').replace(/^#/,'')),at=h.get('access_token'),rt=h.get('refresh_token');
+   if(at&&rt)await sb.auth.setSession({access_token:at,refresh_token:rt});
+  }catch(e){fail(e)}
+ });
+}
 async function googleGo(signup=false){
  if(window.pharmaShiftStaging?.googleAuthVerified!==true)return msg('ورود گوگل موقتاً در دسترس نیست. لطفاً با ایمیل وارد شوید.',1);
  signup=signup||S.tab==='signup';
  if(signup&&!checkTerms())return;
  if(loginPending||googleBusy)return;loginPending=true;googleBusy=true;syncLoginButton();
  try{googleClear();sessionStorage.setItem(GOOGLE_INTENT,JSON.stringify({kind:signup?'signup':'login',at:Date.now(),...(signup?{termsVersion:TERMS_VERSION}:{})}));
- const r=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});if(r.error){googleClear();fail(r.error);}}catch(e){googleClear();fail(e)}finally{googleBusy=false;finishLogin()}
+ const r=await openOAuthResult(await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:oauthRedirect(),skipBrowserRedirect:isCapNative()}}));if(r.error){googleClear();fail(r.error);}}catch(e){googleClear();fail(e)}finally{googleBusy=false;finishLogin()}
 }
 async function linkGoogleAccount(){
  if(window.pharmaShiftStaging?.googleAuthVerified!==true)return msg('اتصال حساب گوگل موقتاً در دسترس نیست.',1);
@@ -206,7 +227,7 @@ async function linkGoogleAccount(){
   if(data.user.identities?.some(i=>i.provider==='google'))return msg('حساب گوگل قبلاً متصل شده است');
   if(typeof sb.auth.linkIdentity!=='function')return msg('نسخهٔ احراز هویت از اتصال حساب پشتیبانی نمی‌کند',1);
   googleClear();sessionStorage.setItem(GOOGLE_INTENT,JSON.stringify({kind:'link',uid:data.user.id,at:Date.now()}));
-  const r=await sb.auth.linkIdentity({provider:'google',options:{redirectTo:location.origin+location.pathname}});
+  const r=await openOAuthResult(await sb.auth.linkIdentity({provider:'google',options:{redirectTo:oauthRedirect(),skipBrowserRedirect:isCapNative()}}));
   if(r.error){googleClear();return fail(r.error)}
  }catch(e){googleClear();fail(e)}finally{googleBusy=false}
 }

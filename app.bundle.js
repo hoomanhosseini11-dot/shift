@@ -8,7 +8,9 @@ function applyLook(){const th=lsGet('theme')||'auto',ac=ACC[lsGet('accent')]||AC
  if(lsGet('bgp')=='0')d.dataset.bg='off';else delete d.dataset.bg;
  d.style.setProperty('--p',BGP);
  d.style.setProperty('--pr',dk?ac[2]:ac[1]);
- const m=document.querySelector('meta[name=theme-color]');if(m)m.content=dk?(th=='navy'?'#0e1621':'#14171a'):'#f3f3f4';
+ const tc=dk?(th=='navy'?'#0e1621':'#14171a'):'#f3f3f4';
+ const m=document.querySelector('meta[name=theme-color]');if(m)m.content=tc;
+ try{window.PharmaShiftAndroid?.setSystemBars(tc,dk)}catch(e){}
  try{const cs=th=='light'?'only light':(dk?'dark':'light dark'),sc=th=='light'?'light':(dk?'dark':'light dark');const a=document.querySelector('meta[name=color-scheme]'),b=document.querySelector('meta[name=supported-color-schemes]');if(a)a.content=cs;if(b)b.content=sc}catch(e){}}
 applyLook();try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyLook)}catch(e){}
 function swPaint(){const dk=isDark(),a=lsGet('accent')||'teal';document.querySelectorAll('.swb').forEach(b=>{const x=ACC[b.dataset.id];b.style.background=dk?x[2]:x[1];b.classList.toggle('on',b.dataset.id==a);b.textContent=b.dataset.id==a?'✓':''})}
@@ -434,13 +436,34 @@ const googlePolicyReady=import('./src/domain/google-account.mjs');
 const GOOGLE_INTENT='ps_google_intent',GOOGLE_NEW='ps_google_new_uid';
 let googleBusy=false;
 function googleClear(){try{sessionStorage.removeItem(GOOGLE_INTENT);sessionStorage.removeItem(GOOGLE_NEW)}catch(_){}}
+const isCapNative=()=>!!(window.Capacitor?.isNativePlatform?.());
+const oauthRedirect=()=>isCapNative()?'ir.pharmashift.app://auth-callback':(location.origin+location.pathname);
+async function openOAuthResult(r){
+ if(r.error)return r;
+ if(isCapNative()&&r.data?.url&&window.Capacitor?.Plugins?.Browser?.open){
+  await window.Capacitor.Plugins.Browser.open({url:r.data.url});
+ }
+ return r;
+}
+if(isCapNative()&&window.Capacitor?.Plugins?.App?.addListener){
+ window.Capacitor.Plugins.App.addListener('appUrlOpen',async({url})=>{
+  if(!url||!url.startsWith('ir.pharmashift.app://auth-callback'))return;
+  try{await window.Capacitor.Plugins.Browser?.close?.()}catch(_){}
+  try{
+   const u=new URL(url),code=u.searchParams.get('code');
+   if(code){await sb.auth.exchangeCodeForSession(code);return;}
+   const h=new URLSearchParams((u.hash||'').replace(/^#/,'')),at=h.get('access_token'),rt=h.get('refresh_token');
+   if(at&&rt)await sb.auth.setSession({access_token:at,refresh_token:rt});
+  }catch(e){fail(e)}
+ });
+}
 async function googleGo(signup=false){
  if(window.pharmaShiftStaging?.googleAuthVerified!==true)return msg('ورود گوگل موقتاً در دسترس نیست. لطفاً با ایمیل وارد شوید.',1);
  signup=signup||S.tab==='signup';
  if(signup&&!checkTerms())return;
  if(loginPending||googleBusy)return;loginPending=true;googleBusy=true;syncLoginButton();
  try{googleClear();sessionStorage.setItem(GOOGLE_INTENT,JSON.stringify({kind:signup?'signup':'login',at:Date.now(),...(signup?{termsVersion:TERMS_VERSION}:{})}));
- const r=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});if(r.error){googleClear();fail(r.error);}}catch(e){googleClear();fail(e)}finally{googleBusy=false;finishLogin()}
+ const r=await openOAuthResult(await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:oauthRedirect(),skipBrowserRedirect:isCapNative()}}));if(r.error){googleClear();fail(r.error);}}catch(e){googleClear();fail(e)}finally{googleBusy=false;finishLogin()}
 }
 async function linkGoogleAccount(){
  if(window.pharmaShiftStaging?.googleAuthVerified!==true)return msg('اتصال حساب گوگل موقتاً در دسترس نیست.',1);
@@ -450,7 +473,7 @@ async function linkGoogleAccount(){
   if(data.user.identities?.some(i=>i.provider==='google'))return msg('حساب گوگل قبلاً متصل شده است');
   if(typeof sb.auth.linkIdentity!=='function')return msg('نسخهٔ احراز هویت از اتصال حساب پشتیبانی نمی‌کند',1);
   googleClear();sessionStorage.setItem(GOOGLE_INTENT,JSON.stringify({kind:'link',uid:data.user.id,at:Date.now()}));
-  const r=await sb.auth.linkIdentity({provider:'google',options:{redirectTo:location.origin+location.pathname}});
+  const r=await openOAuthResult(await sb.auth.linkIdentity({provider:'google',options:{redirectTo:oauthRedirect(),skipBrowserRedirect:isCapNative()}}));
   if(r.error){googleClear();return fail(r.error)}
  }catch(e){googleClear();fail(e)}finally{googleBusy=false}
 }
@@ -845,7 +868,7 @@ async function chPw(){const c=$('#pf_c').value,v=$('#pf_p').value,w=$('#pf_p2').
  const r=await sb.auth.updateUser({password:v});if(r.error)return fail(r.error);['pf_c','pf_p','pf_p2'].forEach(i=>$('#'+i).value='');msg('رمز عبور تغییر کرد')}
 const EYE='<button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>';
 const pwRow=(id,k,ac)=>`<div class="srow"><span class="k">${k}</span><input id="${id}" type="password" dir="ltr" autocomplete="${ac}">${EYE}</div>`;
-const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.138';
+const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.139';
 const ciOn=()=>{try{return localStorage.getItem('ci_on')=='1'}catch(e){return false}};
 function ciTog(){try{localStorage.setItem('ci_on',ciOn()?'0':'1')}catch(e){}home()}
 function pfHead(){const me=S.me,isPh=me.role=='pharmacist',em=S.email||'',un=S.me.username||(em.endsWith('@'+UDOM)?em.slice(0,-(UDOM.length+1)):em);

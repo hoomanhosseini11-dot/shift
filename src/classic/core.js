@@ -8,7 +8,9 @@ function applyLook(){const th=lsGet('theme')||'auto',ac=ACC[lsGet('accent')]||AC
  if(lsGet('bgp')=='0')d.dataset.bg='off';else delete d.dataset.bg;
  d.style.setProperty('--p',BGP);
  d.style.setProperty('--pr',dk?ac[2]:ac[1]);
- const m=document.querySelector('meta[name=theme-color]');if(m)m.content=dk?(th=='navy'?'#0e1621':'#14171a'):'#f3f3f4';
+ const tc=dk?(th=='navy'?'#0e1621':'#14171a'):'#f3f3f4';
+ const m=document.querySelector('meta[name=theme-color]');if(m)m.content=tc;
+ try{window.PharmaShiftAndroid?.setSystemBars(tc,dk)}catch(e){}
  try{const cs=th=='light'?'only light':(dk?'dark':'light dark'),sc=th=='light'?'light':(dk?'dark':'light dark');const a=document.querySelector('meta[name=color-scheme]'),b=document.querySelector('meta[name=supported-color-schemes]');if(a)a.content=cs;if(b)b.content=sc}catch(e){}}
 applyLook();try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyLook)}catch(e){}
 function swPaint(){const dk=isDark(),a=lsGet('accent')||'teal';document.querySelectorAll('.swb').forEach(b=>{const x=ACC[b.dataset.id];b.style.background=dk?x[2]:x[1];b.classList.toggle('on',b.dataset.id==a);b.textContent=b.dataset.id==a?'✓':''})}

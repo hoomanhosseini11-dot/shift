@@ -151,8 +151,6 @@ details>summary{cursor:pointer;font-weight:800;list-style:none}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#14171a;--cd:#20252a;--cd2:#2b3239;--tr:#262c32;--bd:#343d46;--pr:#2bb5a8;--bl:#6aa3f0}}
 :root[data-theme=dark]{--bg:#14171a;--cd:#20252a;--cd2:#2b3239;--tr:#262c32;--bd:#343d46;--pr:#2bb5a8;--bl:#6aa3f0}
 .card,.kp,.sr{background:var(--cd);box-shadow:none!important;border:0!important;border-radius:20px}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .card,:root:not([data-theme=light]) .kp,:root:not([data-theme=light]) .sr,:root:not([data-theme=light]) .gc,:root:not([data-theme=light]) .mr{border:1px solid var(--bd)!important}}
-:root[data-theme=dark] .card,:root[data-theme=dark] .kp,:root[data-theme=dark] .sr,:root[data-theme=dark] .gc,:root[data-theme=dark] .mr{border:1px solid var(--bd)!important}
 .card input,.card select{background:var(--cd2)}
 .kp{padding:14px 16px}.kp span,.ml{font-size:11px;letter-spacing:.05em;color:var(--mu);font-weight:600}.kp b{color:var(--tx);font-size:22px}.kp.warn b{color:var(--wa)}
 button.p{box-shadow:none}
@@ -807,8 +805,6 @@ html:has(.wl),html:has(.wl) body{overflow:hidden!important;height:100dvh;overscr
 .notification-group h3{font-size:13px;color:var(--mu);font-weight:700;margin:0 4px 8px}
 .notification-list{display:grid;gap:8px}
 .notification-list .notification-item{width:100%;min-width:0;display:flex;align-items:flex-start;justify-content:stretch;gap:10px;text-align:right;background:var(--cd)!important;color:var(--tx)!important;box-shadow:none!important;border:1px solid transparent!important;border-radius:16px;padding:12px;min-height:80px;white-space:normal}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .notification-list .notification-item,:root:not([data-theme=light]) .notification-device{border:1px solid var(--bd)!important}}
-:root[data-theme=dark] .notification-list .notification-item,:root[data-theme=dark] .notification-device{border:1px solid var(--bd)!important}
 .notification-item-icon.wn{color:var(--wa);background:color-mix(in srgb,var(--wa) 14%,var(--cd))}
 .notification-item-icon.x{color:var(--er);background:color-mix(in srgb,var(--er) 14%,var(--cd))}
 .notification-item-icon.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--cd))}
