@@ -4,7 +4,7 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8');
-const origin='https://app.pharmashift.ir/';
+const origin='https://pharmashift-staging-28102.hooman-sarrasid.workers.dev/';
 const VERSION=source.match(/const VERSION='([^']+)'/)[1];
 const SHELL='pharmashift-shell-'+VERSION;
 const files=JSON.parse(source.match(/const shellFiles=(\[.*?\]);/)[1].replaceAll("'",'"'));

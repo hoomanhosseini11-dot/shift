@@ -22,9 +22,9 @@ const APP='فارماشیفت';
 const LOGO='<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="40" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-dasharray="190 62" transform="rotate(-60 60 60)"/><g transform="rotate(45 60 60)"><rect x="50" y="36" width="20" height="48" rx="10" fill="currentColor" opacity=".5"/><path d="M50 60V46a10 10 0 0 1 20 0V60Z" fill="currentColor"/></g></svg>';
 const SB_URL=window.pharmaShiftStaging?.url,SB_KEY=window.pharmaShiftStaging?.key;
 if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(SB_URL||'')||
-   SB_URL!=='https://xzdshyqcmmponlltwsfl.supabase.co'||location.origin!=='https://app.pharmashift.ir'||!SB_KEY?.startsWith('sb_publishable_')){
- document.querySelector('#app').textContent='این نسخه فقط روی دامنه رسمی فارماشیفت قابل اجراست.';
- throw new Error('Production origin and configuration required');
+   SB_URL!=='https://zsdtraulvzawcsosqgci.supabase.co'||location.origin!=='https://pharmashift-staging-28102.hooman-sarrasid.workers.dev'||!SB_KEY?.startsWith('sb_publishable_')){
+ document.querySelector('#app').textContent='این نسخه فقط روی دامنهٔ آزمایشی فارماشیفت قابل اجراست.';
+ throw new Error('Staging origin and configuration required');
 }
 const UDOM='users.shiftapp.app'; // ایمیل ساختگی برای حساب‌های «فقط نام کاربری»
 let offlineTransportBlocked=false;
