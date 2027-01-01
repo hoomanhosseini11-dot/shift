@@ -132,19 +132,19 @@ function openShift(editing=null){if((S.offlineOnly||!navigator.onLine)&&(editing
  const pharmacies=S.offlineOnly||!navigator.onLine?active.filter(m=>!m.pharmacies.owner_id):active;
  const pharmacy=editing?.pharmacy_id||(pharmacies.some(m=>m.pharmacy_id===S.cur)?S.cur:pharmacies[0]?.pharmacy_id);
  if(!pharmacy)return msg('داروخانهٔ فعالی برای ثبت شیفت وجود ندارد.',1);
- const pharmacyRow=!editing&&pharmacies.length>1
+ const pharmacyRow=pharmacies.length>1
   ?pharmacyPickerRow('f_pharmacy',pharmacies.map(m=>[m.pharmacy_id,m.pharmacies.name]),pharmacy,'shiftPharmacyChanged()')
   :`<div class="srow shift-pharmacy-row"><span class="k">داروخانه</span><b class="v">${esc(phNm(pharmacy))}</b><input type="hidden" id="f_pharmacy" value="${esc(pharmacy)}"></div>`;
  const hr=phRate(pharmacy);
  const amtBlk=`<div id="f_locked" hidden><div class="gc"><div class="srow"><span class="k">نرخ ساعتی داروخانه برای این تاریخ</span><b id="f_hourly_rate"></b></div></div></div>
  <div id="f_manual"><div class="gc"><div class="srow sg">${segHtml('seg_fm',[['total','مبلغ کل شیفت'],['hourly','نرخ هر ساعت']],hr?'hourly':'total','fmGo')}</div>
  <div class="srow"><span class="k">مبلغ (${RL()})</span><input id="f_r" inputmode="numeric" dir="ltr" oninput="this.value=this.value?fmtN(num(this.value)):'';prev()"></div></div></div>`;
- openSheet(editing?'اصلاح و ارسال مجدد شیفت':'ثبت شیفت',`<div class="np"><input type="hidden" id="f_edit_id" value="${esc(editing?.id||'')}">
+ openSheet(editing?'اصلاح شیفت':'ثبت شیفت',`<div class="np"><input type="hidden" id="f_edit_id" value="${esc(editing?.id||'')}">
  <select id="f_k" hidden><option value="done">done</option><option value="plan">plan</option></select>
  <select id="f_m" hidden><option value="total">total</option><option value="hourly">hourly</option></select>
  <div id="f_d" hidden><select>${opt(ys,y)}</select><select>${opt(MN.map((n,i)=>[i+1,n]),mo)}</select><select>${opt([...Array(31)].map((_,i)=>[i+1,i+1]),d)}</select></div>
  <input type="hidden" id="f_s" value="16:00"><input type="hidden" id="f_e" value="00:00">
- <div class="gc">${pharmacyRow}${editing?`<div class="srow"><span class="k">دلیل رد</span><b>${esc(editing.reject_reason||'—')}</b></div>`:`<div class="srow sg">${segHtml('seg_fk',[['done','شیفت انجام‌شده'],['plan','برنامهٔ شیفت آینده']],'done','fkGo')}</div>`}
+ <div class="gc">${pharmacyRow}${editing?(editing.status==='rejected'?`<div class="srow"><span class="k">دلیل رد</span><b>${esc(editing.reject_reason||'—')}</b></div>`:''):`<div class="srow sg">${segHtml('seg_fk',[['done','شیفت انجام‌شده'],['plan','برنامهٔ شیفت آینده']],'done','fkGo')}</div>`}
   <div class="srow tap" onclick="pickDate()"><span class="k">تاریخ</span><b class="v" id="v_d" style="direction:rtl">${fdg(d)} ${MN[mo-1]} ${fdg(y)}</b></div></div>
  <div class="gc"><div class="srow tap" onclick="pickTime('f_s')"><span class="k">ساعت شروع</span><b class="v" id="v_f_s">16:00</b></div>
   <div class="srow tap" onclick="pickTime('f_e')"><span class="k">ساعت پایان</span><b class="v" id="v_f_e">00:00</b></div></div>
@@ -153,7 +153,8 @@ function openShift(editing=null){if((S.offlineOnly||!navigator.onLine)&&(editing
  <div class="gc" style="margin-top:12px"><div class="srow"><span class="k">افزودن جایگزین</span><button type="button" class="ios" id="t_sub" onclick="subTg()" aria-label="جایگزین"></button></div>
   <div class="srow xr" id="x_sub"><span class="k">نام جایگزین</span><input id="f_o"></div>
   <div class="srow"><span class="k">توضیحات</span><input id="f_n"></div></div>
- <div class="pv" id="pv"></div><button class="p wide" onclick="saveShift(this)">${editing?'ارسال مجدد برای تأیید':'ذخیره شیفت'}</button></div>`);if(editing){
+ <div class="pv" id="pv"></div><button class="p wide" onclick="saveShift(this)">${editing?'ذخیره اصلاحات':'ذخیره شیفت'}</button></div>`);if(editing){
+  $('#f_k').value=editing.status==='planned'?'plan':'done';
   for(const [id,value] of [['f_s',editing.start_time],['f_e',editing.end_time]]){$('#'+id).value=String(value).slice(0,5);$('#v_'+id).textContent=$('#'+id).value}
   $('#f_m').value=editing.rate_mode||'hourly';segSet($('#seg_fm'),$('#f_m').value==='total'?0:1);
   $('#f_r').value=fmtN(dvr($('#f_m').value==='total'?editing.amount:editing.rate));

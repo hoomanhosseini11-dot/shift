@@ -201,12 +201,12 @@ function planningDashboardCard(){
  return `<div class="gt">نوبت‌های آینده برنامهٔ ثابت</div><div class="card">${rows.slice(0,4).map(r=>`<p><b>${esc(r.pharmacy_name)} · ${esc(jd(r.shift_date))}</b> · <bdi>${esc(r.start_time)}–${esc(r.end_time)}</bdi>${r.incoming?' · جایگزینی دریافتی':''}</p>`).join('')}<p class="mu">این نوبت‌ها کارکرد قطعی نیستند.</p><button class="p" onclick="goPg('pln')">مشاهده و مدیریت برنامه‌ها</button></div>`;
 }
 // شیفت‌های سایر داروخانه‌های من (فقط برای تقویم صفحهٔ خانه)
-async function loadCal(pid){let a=null,bl={};try{const cr=await sb.from('memberships').select('pharmacy_id,color').eq('user_id',S.me.id);if(!cr.error){const o={};cr.data.forEach(r=>{if(validPhColor(r.color))o[r.pharmacy_id]=r.color});S.pcol=o}}catch(e){}
+async function loadCal(pid){let a=null,bl={},failed=false;try{const cr=await sb.from('memberships').select('pharmacy_id,color').eq('user_id',S.me.id);if(!cr.error){const o={};cr.data.forEach(r=>{if(validPhColor(r.color))o[r.pharmacy_id]=r.color});S.pcol=o}}catch(e){}
  try{const ids=S.ms.map(m=>m.pharmacy_id);
  const others=ids.filter(id=>id!==pid);
  if(others.length){const[x,y]=await Promise.all([fetchAll(()=>sb.from('shifts').select('*').in('pharmacy_id',others).order('id')),fetchAll(()=>sb.from('shift_balances').select('*').in('pharmacy_id',others).order('shift_id'))]);
-  if(!x.error){a=x.data;if(!y.error)y.data.forEach(r=>bl[r.shift_id]=r)}}}catch(e){a=null}
- if(S.cur!=pid)return;S.calAll=a;S.calBal=bl;await loadPlanningDisplay()}
+  if(!x.error){a=x.data;if(!y.error)y.data.forEach(r=>bl[r.shift_id]=r)}else failed=true}}catch(e){a=null;failed=true}
+ if(S.cur!=pid)return;S.calAll=a;S.calBal=bl;S.calAllError=failed;await loadPlanningDisplay()}
 // تعداد موارد منتظر اقدام من در هر داروخانه (برای عدد روی انتخاب داروخانه)
 async function loadPc(){const ids=S.ms.filter(m=>!m.ended_at).map(m=>m.pharmacy_id),pc={};
  if(ids.length){const ow=S.me.role!='pharmacist',

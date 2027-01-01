@@ -57,8 +57,14 @@ function privateQueueCards(){
   const state=needsReview?['x',overlap?'تداخل ساعت':'ثبت نشد']:['p','در انتظار ارسال'];
   const shift={id:r.id,shift_date:d.p_date,start_time:d.p_start,end_time:d.p_end,hours,amount:d.mode==='hourly'?Math.round(Number(d.value)*hours):Number(d.value)};
   const existingDate=queuedShiftDate(r.server?.date);
+   const old=(S.calAll||[]).concat(S.shifts||[],S.plan||[],S.planningUpcoming||[],S.planningCalendar||[]).find(x=>x.id===r.server?.id);
+   const conflictingName=r.server?.pharmacy_name||old?.pharmacy_name||phNm(r.server?.pharmacy_id||old?.pharmacy_id);
+   const day=r.server?.date?.includes('/')?isoDay(j2g(...r.server.date.split('/').map(Number))):r.server?.date;
+   let overlapMinutes=null;
+   if(day&&r.server?.start&&r.server?.end){const a=shiftInterval({shift_gdate:d.p_gdate,start_time:d.p_start,end_time:d.p_end}),b=shiftInterval({shift_gdate:day,start_time:r.server.start,end_time:r.server.end});overlapMinutes=Math.max(0,Math.round((Math.min(a.end,b.end)-Math.max(a.start,b.start))/60000));}
+
   const existing=r.server?.start&&r.server?.end?'<small>شیفت یا برنامهٔ موجود · '+esc([
-   existingDate,r.server.start+' تا '+r.server.end,r.server.amount==null?'':fmt(Number(r.server.amount))+' '+RL()
+   conflictingName,existingDate,r.server.start+' تا '+r.server.end,overlapMinutes?'تداخل: '+pn(overlapMinutes)+' دقیقه':'',r.server.amount==null?'':fmt(Number(r.server.amount))+' '+RL()
   ].filter(Boolean).join(' · '))+'</small>':'';
   const detail=overlap?'در این بازه شیفت یا برنامهٔ دیگری دارید.':r.reason==='membership_changed'?'همکاری شما با این داروخانه تغییر کرده است.':'این شیفت ثبت نشد. دوباره تلاش کنید.';
   const info='<small class="mu">این شیفت روی گوشی ذخیره شده است.</small>'+(needsReview?'<small class="mu">'+detail+'</small>'+existing:'');

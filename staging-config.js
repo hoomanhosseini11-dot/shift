@@ -1,2 +1,1 @@
-// Production destination verified; username gateway activated on server; Google enabled for live acceptance; OAuth callback checked.
-window.pharmaShiftStaging = {url:"https://xzdshyqcmmponlltwsfl.supabase.co",key:"sb_publishable_gg8zDAtbJ11Rlmfbegjgyg_npa9KnH6",usernameGateway:true,googleAuthVerified:true,vapidPublicKey:"BFh10hDu-lhDVFSzEnHYbuMnS9mcgnUFNkFiOD44uyPWmkcqihsL7N0TXjs0_mogrZs95lYgqW-Vmxl-Y634OC4"};
+window.pharmaShiftStaging = {"url":"https://zsdtraulvzawcsosqgci.supabase.co","key":"sb_publishable_9edxgFmwlQudGjyUr666QA_aSsPtaN4","usernameGateway":false,"googleAuthVerified":false,"vapidPublicKey":""};

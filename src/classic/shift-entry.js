@@ -29,7 +29,7 @@ function shiftPharmacyChanged(){
 }
 function prev(){
  const start=$('#f_s').value,end=$('#f_e').value,date=shiftFormDate().gregorian;
- const editing=S.shifts.find(s=>s.id===$('#f_edit_id')?.value);
+ const editing=ownEditableShift($('#f_edit_id')?.value);
  const pharmacy=shiftFormPharmacy(),locked=phLock(pharmacy,date),rate=locked?editShiftRate(editing,pharmacy,date):0;
  $('#f_locked').hidden=!locked;
  $('#f_manual').hidden=locked;

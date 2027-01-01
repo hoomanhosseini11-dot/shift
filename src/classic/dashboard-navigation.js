@@ -59,7 +59,7 @@ function homePh(){const me=S.me,ph=curP(),A=S.shifts.filter(s=>s.pharmacist_id==
  const worked=workedShiftRows().filter(s=>s.status==='confirmed'&&s.shift_date.startsWith(monP())),
   incoming=worked.filter(s=>s.incoming),workedHours=worked.reduce((total,s)=>total+s.hours,0);
  return nextCard(A.concat(S.plan.filter(s=>s.pharmacist_id==S.me.id)))+`<div class="kps pharmacist-home-kpis">${incTile()}${tile('ساعت کارکرد '+MN[tj()[1]-1],fhT(workedHours),`${pn(worked.length)} شیفت تأییدشده${incoming.length?` · ${pn(incoming.length)} جایگزینی`:''}`,'sh')}${tile('کارکرد ناخالص این ماه',fmt(mt),`${RL()}${pendS?` — ${pendS} شیفت در انتظار تأیید`:''}${subAmt?` — شامل ${fmt(subAmt)} برای جایگزین`:''}`,'sh')}
- ${ph.owner_id?tile('مانده مطالبات',fmt(claim),RL()+' — شامل مانده انتقالی','fin:rec'):''}<section class="kp projection-card" id="phase1_projection"></section>${ph.owner_id?tile('پرداخت در انتظار تأیید شما',mine,wait?`${wait} ثبت‌شدهٔ شما منتظر مؤسس`:'','fin:rec',mine?'warn':''):''}</div><div class="home-layout home-pharmacist"><div id="home-due-work" class="home-due" hidden></div>${homeSection('calendar',calCard(A.concat(S.plan.filter(s=>s.pharmacist_id==S.me.id)),1))}${homeSection('upcoming',curM()?.ended_at?'':planCard(true))}${homeSection('checkin',!curM()?.ended_at&&ciOn()?ciCard(true):'')}${homeSection('analysis',incCard())}</div>`}
+ ${ph.owner_id?tile('مانده مطالبات',fmt(claim),RL()+' — شامل مانده انتقالی','fin:rec'):''}<section class="kp projection-card" id="phase1_projection"></section>${ph.owner_id?tile('پرداخت در انتظار تأیید شما',mine,wait?`${wait} ثبت‌شدهٔ شما منتظر مؤسس`:'','fin:rec',mine?'warn':''):''}</div><div class="home-layout home-pharmacist"><div id="home-due-work" class="home-due" hidden></div>${homeSection('calendar',calCard(A.concat(S.plan.filter(s=>s.pharmacist_id==S.me.id)),1))}${homeSection('upcoming',planCard(true))}${homeSection('checkin',!curM()?.ended_at&&ciOn()?ciCard(true):'')}${homeSection('analysis',incCard())}</div>`}
 const firstPharmacyCard=()=>`<section class="first-pharmacy" aria-labelledby="first-pharmacy-title">
  <div class="first-pharmacy-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${IC.store}</svg></div>
  <h2 id="first-pharmacy-title">هنوز داروخانه‌ای ثبت نکرده‌اید</h2>
@@ -191,6 +191,7 @@ function home(){const menu=document.querySelector('.desktop-status-popover');if(
    mountHomeDueWork(due,{...config,compactPreview:previewHomeDueWork,openForm:planningOpenForm,closeForm:planningCloseForm,pick:planningPick,pickOccurrence:planningPickOccurrence,feedback:msg,confirmNotPerformed:confirmPlanningNotPerformed,manageDue:slot=>openUpcomingPlanning(slot.occurrence_id,new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tehran'}).format(new Date(slot.starts_at)),S.cur,slot.recipient),onComplete:async message=>{home();msg(message);}});
   });
  }
+ if(isPh&&pg==='home')void refreshCalendarNet();
  if(isPh&&pg==='home'&&ph){const target=$('#phase1_projection');if(target){if(S.offlineOnly){target.innerHTML=S.offlineProjectionData?monthProjectionMarkup(S.offlineProjectionData,S.cur):'<span>برآورد درآمد تا پایان ماه</span><small>آخرین برآورد در دسترس نیست.</small>';}else loadMonthProjection(target,me.id);}}
  const incoming=$('#incoming-substitutes');
  if(incoming&&!S.offlineOnly)import('./src/features/recurring-plans.mjs').then(({mountIncomingSubstitutes})=>{

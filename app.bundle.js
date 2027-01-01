@@ -734,12 +734,12 @@ function planningDashboardCard(){
  return `<div class="gt">نوبت‌های آینده برنامهٔ ثابت</div><div class="card">${rows.slice(0,4).map(r=>`<p><b>${esc(r.pharmacy_name)} · ${esc(jd(r.shift_date))}</b> · <bdi>${esc(r.start_time)}–${esc(r.end_time)}</bdi>${r.incoming?' · جایگزینی دریافتی':''}</p>`).join('')}<p class="mu">این نوبت‌ها کارکرد قطعی نیستند.</p><button class="p" onclick="goPg('pln')">مشاهده و مدیریت برنامه‌ها</button></div>`;
 }
 // شیفت‌های سایر داروخانه‌های من (فقط برای تقویم صفحهٔ خانه)
-async function loadCal(pid){let a=null,bl={};try{const cr=await sb.from('memberships').select('pharmacy_id,color').eq('user_id',S.me.id);if(!cr.error){const o={};cr.data.forEach(r=>{if(validPhColor(r.color))o[r.pharmacy_id]=r.color});S.pcol=o}}catch(e){}
+async function loadCal(pid){let a=null,bl={},failed=false;try{const cr=await sb.from('memberships').select('pharmacy_id,color').eq('user_id',S.me.id);if(!cr.error){const o={};cr.data.forEach(r=>{if(validPhColor(r.color))o[r.pharmacy_id]=r.color});S.pcol=o}}catch(e){}
  try{const ids=S.ms.map(m=>m.pharmacy_id);
  const others=ids.filter(id=>id!==pid);
  if(others.length){const[x,y]=await Promise.all([fetchAll(()=>sb.from('shifts').select('*').in('pharmacy_id',others).order('id')),fetchAll(()=>sb.from('shift_balances').select('*').in('pharmacy_id',others).order('shift_id'))]);
-  if(!x.error){a=x.data;if(!y.error)y.data.forEach(r=>bl[r.shift_id]=r)}}}catch(e){a=null}
- if(S.cur!=pid)return;S.calAll=a;S.calBal=bl;await loadPlanningDisplay()}
+  if(!x.error){a=x.data;if(!y.error)y.data.forEach(r=>bl[r.shift_id]=r)}else failed=true}}catch(e){a=null;failed=true}
+ if(S.cur!=pid)return;S.calAll=a;S.calBal=bl;S.calAllError=failed;await loadPlanningDisplay()}
 // تعداد موارد منتظر اقدام من در هر داروخانه (برای عدد روی انتخاب داروخانه)
 async function loadPc(){const ids=S.ms.filter(m=>!m.ended_at).map(m=>m.pharmacy_id),pc={};
  if(ids.length){const ow=S.me.role!='pharmacist',
@@ -868,7 +868,7 @@ async function chPw(){const c=$('#pf_c').value,v=$('#pf_p').value,w=$('#pf_p2').
  const r=await sb.auth.updateUser({password:v});if(r.error)return fail(r.error);['pf_c','pf_p','pf_p2'].forEach(i=>$('#'+i).value='');msg('رمز عبور تغییر کرد')}
 const EYE='<button type="button" class="eye" onclick="tp(this)" aria-label="نمایش رمز"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>';
 const pwRow=(id,k,ac)=>`<div class="srow"><span class="k">${k}</span><input id="${id}" type="password" dir="ltr" autocomplete="${ac}">${EYE}</div>`;
-const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.139';
+const PT={acc:'اطلاعات شخصی',bank:'اطلاعات پرداخت',ph:'داروخانه‌های من',hrs:'ساعت کارکرد',sec:'امنیت',co:'همکاری‌ها',dsp:'نمایش',upd:'به‌روزرسانی',nt:'اعلان‌ها',hlp:'راهنمای برنامه',faq:'سؤالات متداول',sup:'پشتیبانی'},APPV='2.8.140';
 const ciOn=()=>{try{return localStorage.getItem('ci_on')=='1'}catch(e){return false}};
 function ciTog(){try{localStorage.setItem('ci_on',ciOn()?'0':'1')}catch(e){}home()}
 function pfHead(){const me=S.me,isPh=me.role=='pharmacist',em=S.email||'',un=S.me.username||(em.endsWith('@'+UDOM)?em.slice(0,-(UDOM.length+1)):em);
@@ -1171,7 +1171,7 @@ function homePh(){const me=S.me,ph=curP(),A=S.shifts.filter(s=>s.pharmacist_id==
  const worked=workedShiftRows().filter(s=>s.status==='confirmed'&&s.shift_date.startsWith(monP())),
   incoming=worked.filter(s=>s.incoming),workedHours=worked.reduce((total,s)=>total+s.hours,0);
  return nextCard(A.concat(S.plan.filter(s=>s.pharmacist_id==S.me.id)))+`<div class="kps pharmacist-home-kpis">${incTile()}${tile('ساعت کارکرد '+MN[tj()[1]-1],fhT(workedHours),`${pn(worked.length)} شیفت تأییدشده${incoming.length?` · ${pn(incoming.length)} جایگزینی`:''}`,'sh')}${tile('کارکرد ناخالص این ماه',fmt(mt),`${RL()}${pendS?` — ${pendS} شیفت در انتظار تأیید`:''}${subAmt?` — شامل ${fmt(subAmt)} برای جایگزین`:''}`,'sh')}
- ${ph.owner_id?tile('مانده مطالبات',fmt(claim),RL()+' — شامل مانده انتقالی','fin:rec'):''}<section class="kp projection-card" id="phase1_projection"></section>${ph.owner_id?tile('پرداخت در انتظار تأیید شما',mine,wait?`${wait} ثبت‌شدهٔ شما منتظر مؤسس`:'','fin:rec',mine?'warn':''):''}</div><div class="home-layout home-pharmacist"><div id="home-due-work" class="home-due" hidden></div>${homeSection('calendar',calCard(A.concat(S.plan.filter(s=>s.pharmacist_id==S.me.id)),1))}${homeSection('upcoming',curM()?.ended_at?'':planCard(true))}${homeSection('checkin',!curM()?.ended_at&&ciOn()?ciCard(true):'')}${homeSection('analysis',incCard())}</div>`}
+ ${ph.owner_id?tile('مانده مطالبات',fmt(claim),RL()+' — شامل مانده انتقالی','fin:rec'):''}<section class="kp projection-card" id="phase1_projection"></section>${ph.owner_id?tile('پرداخت در انتظار تأیید شما',mine,wait?`${wait} ثبت‌شدهٔ شما منتظر مؤسس`:'','fin:rec',mine?'warn':''):''}</div><div class="home-layout home-pharmacist"><div id="home-due-work" class="home-due" hidden></div>${homeSection('calendar',calCard(A.concat(S.plan.filter(s=>s.pharmacist_id==S.me.id)),1))}${homeSection('upcoming',planCard(true))}${homeSection('checkin',!curM()?.ended_at&&ciOn()?ciCard(true):'')}${homeSection('analysis',incCard())}</div>`}
 const firstPharmacyCard=()=>`<section class="first-pharmacy" aria-labelledby="first-pharmacy-title">
  <div class="first-pharmacy-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${IC.store}</svg></div>
  <h2 id="first-pharmacy-title">هنوز داروخانه‌ای ثبت نکرده‌اید</h2>
@@ -1303,6 +1303,7 @@ function home(){const menu=document.querySelector('.desktop-status-popover');if(
    mountHomeDueWork(due,{...config,compactPreview:previewHomeDueWork,openForm:planningOpenForm,closeForm:planningCloseForm,pick:planningPick,pickOccurrence:planningPickOccurrence,feedback:msg,confirmNotPerformed:confirmPlanningNotPerformed,manageDue:slot=>openUpcomingPlanning(slot.occurrence_id,new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tehran'}).format(new Date(slot.starts_at)),S.cur,slot.recipient),onComplete:async message=>{home();msg(message);}});
   });
  }
+ if(isPh&&pg==='home')void refreshCalendarNet();
  if(isPh&&pg==='home'&&ph){const target=$('#phase1_projection');if(target){if(S.offlineOnly){target.innerHTML=S.offlineProjectionData?monthProjectionMarkup(S.offlineProjectionData,S.cur):'<span>برآورد درآمد تا پایان ماه</span><small>آخرین برآورد در دسترس نیست.</small>';}else loadMonthProjection(target,me.id);}}
  const incoming=$('#incoming-substitutes');
  if(incoming&&!S.offlineOnly)import('./src/features/recurring-plans.mjs').then(({mountIncomingSubstitutes})=>{
@@ -1429,7 +1430,7 @@ function shiftPharmacyChanged(){
 }
 function prev(){
  const start=$('#f_s').value,end=$('#f_e').value,date=shiftFormDate().gregorian;
- const editing=S.shifts.find(s=>s.id===$('#f_edit_id')?.value);
+ const editing=ownEditableShift($('#f_edit_id')?.value);
  const pharmacy=shiftFormPharmacy(),locked=phLock(pharmacy,date),rate=locked?editShiftRate(editing,pharmacy,date):0;
  $('#f_locked').hidden=!locked;
  $('#f_manual').hidden=locked;
@@ -1757,8 +1758,14 @@ function privateQueueCards(){
   const state=needsReview?['x',overlap?'تداخل ساعت':'ثبت نشد']:['p','در انتظار ارسال'];
   const shift={id:r.id,shift_date:d.p_date,start_time:d.p_start,end_time:d.p_end,hours,amount:d.mode==='hourly'?Math.round(Number(d.value)*hours):Number(d.value)};
   const existingDate=queuedShiftDate(r.server?.date);
+   const old=(S.calAll||[]).concat(S.shifts||[],S.plan||[],S.planningUpcoming||[],S.planningCalendar||[]).find(x=>x.id===r.server?.id);
+   const conflictingName=r.server?.pharmacy_name||old?.pharmacy_name||phNm(r.server?.pharmacy_id||old?.pharmacy_id);
+   const day=r.server?.date?.includes('/')?isoDay(j2g(...r.server.date.split('/').map(Number))):r.server?.date;
+   let overlapMinutes=null;
+   if(day&&r.server?.start&&r.server?.end){const a=shiftInterval({shift_gdate:d.p_gdate,start_time:d.p_start,end_time:d.p_end}),b=shiftInterval({shift_gdate:day,start_time:r.server.start,end_time:r.server.end});overlapMinutes=Math.max(0,Math.round((Math.min(a.end,b.end)-Math.max(a.start,b.start))/60000));}
+
   const existing=r.server?.start&&r.server?.end?'<small>شیفت یا برنامهٔ موجود · '+esc([
-   existingDate,r.server.start+' تا '+r.server.end,r.server.amount==null?'':fmt(Number(r.server.amount))+' '+RL()
+   conflictingName,existingDate,r.server.start+' تا '+r.server.end,overlapMinutes?'تداخل: '+pn(overlapMinutes)+' دقیقه':'',r.server.amount==null?'':fmt(Number(r.server.amount))+' '+RL()
   ].filter(Boolean).join(' · '))+'</small>':'';
   const detail=overlap?'در این بازه شیفت یا برنامهٔ دیگری دارید.':r.reason==='membership_changed'?'همکاری شما با این داروخانه تغییر کرده است.':'این شیفت ثبت نشد. دوباره تلاش کنید.';
   const info='<small class="mu">این شیفت روی گوشی ذخیره شده است.</small>'+(needsReview?'<small class="mu">'+detail+'</small>'+existing:'');
@@ -1855,21 +1862,30 @@ function resumePrivateQueue(){resumeConnection()}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){resumeConnection()}});
 setInterval(()=>{if(document.visibilityState==='visible'&&navigator.onLine){resumeConnection()}},30000);
 let SVBUSY=false;
+function ownEditableShift(id){return [...(S.shifts||[]),...(S.plan||[]),...(S.calAll||[])].find(s=>s.id===id&&s.pharmacist_id===S.me?.id)}
 function canResubmitShift(s){
- if(!s||S.me?.role!=='pharmacist'||s.pharmacist_id!==S.me.id||s.pharmacy_id!==S.cur||s.status!=='rejected'||s.incoming||curM()?.ended_at||!curM()||historyMoved(s)>0)return false;
- const b=bal(s);return !(Number(b.paid_confirmed)>0||Number(b.paid_pending)>0);
+ if(!s||S.me?.role!=='pharmacist'||s.pharmacist_id!==S.me.id||s.incoming||s.planning||S.offlineOnly||!navigator.onLine)return false;
+ const member=S.ms.find(m=>m.pharmacy_id===s.pharmacy_id&&!m.ended_at);
+ if(!member||!['rejected','pending','confirmed','planned'].includes(s.status)||(s.status==='confirmed'&&member.pharmacies.owner_id)||historyMoved(s)>0||S.voidRequests?.get(s.id)?.status==='pending')return false;
+ const b=bal(s);return !(Number(b.paid_confirmed)>0||Number(b.paid_pending)>0||(S.ent||[]).some(e=>e.shift_id===s.id&&['pending','confirmed'].includes(e.status||'confirmed')));
 }
 function openRejectedShift(id){
- const shift=S.shifts.find(s=>s.id===id);
+ const shift=ownEditableShift(id);
  if(!canResubmitShift(shift))return msg('این شیفت قابل اصلاح نیست',1);
  openShift(shift);
 }
-function editShiftRate(shift,pharmacy,date){return shift?.uses_pharmacy_rate&&shift.shift_gdate===date?Number(shift.rate):phRate(pharmacy,date)}
+function editShiftRate(shift,pharmacy,date){return shift?.uses_pharmacy_rate&&shift.pharmacy_id===pharmacy&&shift.shift_gdate===date?Number(shift.rate):phRate(pharmacy,date)}
+const editErrors={shift_changed_refresh:'شیفت تغییر کرده است. صفحه را تازه کنید و دوباره تلاش کنید.',shift_not_editable:'این شیفت دیگر قابل اصلاح نیست.',payment_locked:'برای این شیفت پرداخت ثبت شده است.',resolve_substitute_financial_commitment:'ابتدا تعهد مالی جایگزین را تعیین تکلیف کنید.',history_transferred:'سابقهٔ مالی این شیفت منتقل شده است.',cancellation_pending:'درخواست ابطال این شیفت در انتظار پاسخ است.',shift_overlap:'زمان این شیفت با شیفت دیگری تداخل دارد.',planning_overlap:'زمان این شیفت با یک برنامهٔ ثبت‌شده تداخل دارد.',agreement_rate_required:'برای این تاریخ نرخ توافقی تعیین نشده است.',use_planning_workflow:'این شیفت باید از مسیر مدیریت برنامه اصلاح شود.',shift_not_started:'تاریخ کارکرد نمی‌تواند در آینده باشد.',unauthorized:'دسترسی به داروخانه یا شیفت مجاز نیست.'};
+function conflictDetails(row){
+ const label=esc(row.pharmacy_name||phNm(row.pharmacy_id)||'داروخانهٔ دیگر');
+ return `داروخانه: <b>${label}</b><br>تاریخ: ${esc(jd(row.shift_date))}<br>ساعت: <bdi dir="ltr">${esc(row.start_time.slice(0,5))}–${esc(row.end_time.slice(0,5))}</bdi><br>مدت تداخل: ${pn(row.overlap_minutes)} دقیقه`;
+}
+function showBlockingShiftConflict(row){openSheet('تداخل ساعت شیفت',`<p class="mu" style="line-height:2">این شیفت با برنامهٔ زیر تداخل دارد:<br>${conflictDetails(row)}</p><button class="wide" type="button" onclick="closeSheet(3)">اصلاح ساعت</button>`,3)}
 async function saveShift(button){
  if(SVBUSY)return;
- const editId=$('#f_edit_id')?.value||null,editing=editId?S.shifts.find(s=>s.id===editId):null;
+ const editId=$('#f_edit_id')?.value||null,editing=editId?ownEditableShift(editId):null;
  if(editId&&!canResubmitShift(editing))return msg('این شیفت قابل اصلاح نیست',1);
- const pharmacy=editing?.pharmacy_id||shiftFormPharmacy(),pharmacyField=$('#f_pharmacy');
+ const pharmacy=shiftFormPharmacy(),pharmacyField=$('#f_pharmacy');
  const membership=S.ms.find(m=>m.pharmacy_id===pharmacy&&!m.ended_at),userId=S.me.id;
  if(!membership)return msg('داروخانهٔ انتخاب‌شده فعال نیست.',1);
  const {jalali:date,gregorian:gdate}=shiftFormDate();
@@ -1879,12 +1895,26 @@ async function saveShift(button){
  if(S.sub.some(x=>endedSub(x)&&subKey(x.name)===subKey(substitute)))return msg('همکاری با این جایگزین پایان یافته است',1);
  if(!Number.isSafeInteger(value)||value<1)return msg(locked?'نرخ توافقی برای این تاریخ تعیین نشده است':'مبلغ را وارد کنید',1);
  if(!start||!end)return msg('ساعت‌ها را وارد کنید',1);
- if(S.shifts.concat(S.plan||[],S.calAll||[]).some(x=>x.pharmacy_id==pharmacy&&x.pharmacist_id==S.me.id&&shiftMinute(x.shift_gdate,x.start_time)==shiftMinute(gdate,start)&&x.status!='voided'&&x.status!='rejected'))return msg('این شیفت (همین تاریخ و ساعت شروع) قبلاً ثبت شده است',1);
+ if(S.shifts.concat(S.plan||[],S.calAll||[]).some(x=>x.id!==editId&&x.pharmacy_id==pharmacy&&x.pharmacist_id==S.me.id&&shiftMinute(x.shift_gdate,x.start_time)==shiftMinute(gdate,start)&&x.status!='voided'&&x.status!='rejected'))return msg('این شیفت (همین تاریخ و ساعت شروع) قبلاً ثبت شده است',1);
  const future=shiftMinute(gdate,start)>tehranMinute(),requestedPlan=$('#f_k').value=='plan',planned=requestedPlan||future;
- if(editId&&planned)return msg('کارکرد ردشده باید در زمان گذشته یا شروع‌شده ثبت شود.',1);
+ if(editId&&editing.status!=='planned'&&planned)return msg('کارکرد باید در زمان گذشته یا شروع‌شده ثبت شود.',1);
  const formStillCurrent=()=>button.isConnected&&$('#sh1')?.classList.contains('on')&&S.me?.id===userId&&shiftFormPharmacy()===pharmacy&&S.ms.some(m=>m.pharmacy_id===pharmacy&&!m.ended_at)&&(!editId||canResubmitShift(editing));
  SVBUSY=true;button.disabled=true;if(pharmacyField)pharmacyField.disabled=true;
  try{
+  // The server's own-conflict query covers legacy and accepted modern work; offline retains the idempotent queue.
+  if(!S.offlineOnly&&navigator.onLine){
+   const {data,error}=await sb.rpc('phase1_shift_conflicts',{p_day:gdate,p_start:start,p_end:end,p_exclude:editId});
+   if(!formStillCurrent())return;
+   if(error)throw error;
+   const overlaps=data||[],same=overlaps.find(s=>s.pharmacy_id===pharmacy),other=overlaps.find(s=>s.pharmacy_id!==pharmacy);
+   // Existing unchanged intervals may be kept; edits must not conflict with themselves.
+   const unchanged=editing&&editing.pharmacy_id===pharmacy&&editing.shift_gdate===gdate&&String(editing.start_time).slice(0,5)===start&&String(editing.end_time).slice(0,5)===end;
+   if(!unchanged){
+    if(same||(!membership.pharmacies.owner_id&&other)){showBlockingShiftConflict(same||other);return;}
+    if(other&&!await confirmShiftWarning('این شیفت با برنامهٔ زیر هم‌پوشانی دارد:<br>'+conflictDetails(other)))return;
+    if(!formStillCurrent())return;
+   }
+  }
   if(!editId&&!membership.pharmacies.owner_id&&S.me.role==='pharmacist'&&!substitute.trim()){
    const draft={p_pharmacy:pharmacy,p_date:date,p_gdate:gdate,p_start:start,p_end:end,p_substitute:'',p_note:note,planned,mode,value};
    const operation=enqueuePrivateShift(draft);
@@ -1892,22 +1922,9 @@ async function saveShift(button){
    void syncPrivateShifts();
    return;
   }
-  const draft={pharmacy_id:pharmacy,shift_gdate:gdate,start_time:start,end_time:end};
-  const range=shiftInterval(draft);
-  const overlaps=(await existingShiftIntervals([draft])).filter(s=>intervalsOverlap(range,s));
-  if(!formStillCurrent())return;
-  const same=overlaps.filter(s=>s.pharmacy_id===pharmacy);
-  if(same.some(s=>s.start===range.start))return msg('این شیفت (همین تاریخ و ساعت شروع) قبلاً ثبت شده است',1);
-  if(same.length)return msg('این شیفت با یک شیفت دیگر در همین داروخانه هم‌پوشانی دارد',1);
-  const other=overlaps.find(s=>s.pharmacy_id!==pharmacy);
-  if(other){
-   const label=esc(phNm(other.pharmacy_id)||'داروخانهٔ دیگر');
-   const approved=await confirmShiftWarning(`این شیفت با شیفت ${esc(jd(other.shift_date))}، <bdi dir="ltr">${esc(other.start_time.slice(0,5))}–${esc(other.end_time.slice(0,5))}</bdi> در «${label}» هم‌پوشانی دارد.`);
-   if(!approved||!formStillCurrent())return;
-  }
   const params={p_pharmacy:pharmacy,p_date:date,p_gdate:gdate,p_start:start,p_end:end,p_substitute:substitute,p_note:note};
-  const r=editId?await sb.rpc('phase1_save_legacy_shift',{...params,p_id:editId,p_mode:lockedRate?'hourly':mode,p_value:value,p_planned:false}):await registerPharmacyShift(params,planned,lockedRate?'hourly':mode,value,!!lockedRate);
-  if(r.error){if(r.error.message==='use_substitute_assignment_workflow')return msg('جایگزین متصل باید از مسیر درخواست جایگزینی برنامه انتخاب و تأیید شود.',1);return fail(r.error);}
+  const r=editId?await sb.rpc('phase1_edit_legacy_shift',{...params,p_id:editId,p_expected_updated_at:editing.updated_at,p_mode:lockedRate?'hourly':mode,p_value:value}):await registerPharmacyShift(params,planned,lockedRate?'hourly':mode,value,!!lockedRate);
+  if(r.error){if(editErrors[r.error.message])return msg(editErrors[r.error.message],1);if(r.error.message==='use_substitute_assignment_workflow')return msg('جایگزین متصل باید از مسیر درخواست جایگزینی برنامه انتخاب و تأیید شود.',1);return fail(r.error);}
   closeSheet(1);
   await loadShifts();
   if(substitute.trim()){
@@ -1915,7 +1932,7 @@ async function saveShift(button){
    else{const saved=S.shifts.concat(S.calAll||[]).find(x=>x.pharmacy_id===pharmacy&&x.id==r.data);if(saved)await autoOwed([saved])}
   }
   home();
-  msg(editId?'شیفت اصلاح و مجدداً برای تأیید ارسال شد':planned?(future&&!requestedPlan?'این شیفت برای آینده بود؛ به «شیفت‌های آینده» منتقل شد':'برنامه‌ی شیفت ثبت شد'):membership.pharmacies.owner_id?'شیفت ثبت شد و در انتظار تأیید مؤسس است':'شیفت ثبت شد');
+  msg(editId?(editing.status==='planned'?'برنامه اصلاح شد':membership.pharmacies.owner_id?'شیفت اصلاح شد و منتظر تأیید مؤسس است':'شیفت اصلاح شد'):planned?(future&&!requestedPlan?'این شیفت برای آینده بود؛ به «شیفت‌های آینده» منتقل شد':'برنامه‌ی شیفت ثبت شد'):membership.pharmacies.owner_id?'شیفت ثبت شد و در انتظار تأیید مؤسس است':'شیفت ثبت شد');
  }catch(e){fail(e)}
  finally{SVBUSY=false;button.disabled=false;if(pharmacyField)pharmacyField.disabled=false}
 }
@@ -1938,7 +1955,7 @@ async function calMove(d){
  if(cached||(range&&bounds.from>=range.from&&bounds.until<=range.until)){S.planningCalendar=cached||S.planningCalendar;S.planningCalendarError=false;renderHomeCalendar();return;}
  if(S.offlineOnly){renderHomeCalendar();return;}await loadPlanningDisplay(false);if(S.calendarMoveRequest===request&&S.cm?.[0]===y&&S.cm?.[1]===m)renderHomeCalendar();
 }
-function renderHomeCalendar(){const host=$('.home-calendar')||$('.no-pharmacy-calendar');if(!host||S.pg!=='home'){home();return;}const mine=S.me.role==='pharmacist';const list=mine?S.shifts.filter(s=>s.pharmacist_id===S.me.id&&s.status!=='voided'&&s.status!=='rejected').concat(S.plan.filter(s=>s.pharmacist_id===S.me.id)):S.shifts.concat(S.plan);host.innerHTML=calCard(list,mine);}
+function renderHomeCalendar(){const host=$('.home-calendar')||$('.no-pharmacy-calendar');if(!host||S.pg!=='home'){home();return;}const mine=S.me.role==='pharmacist';const list=mine?S.shifts.filter(s=>s.pharmacist_id===S.me.id&&s.status!=='voided'&&s.status!=='rejected').concat(S.plan.filter(s=>s.pharmacist_id===S.me.id)):S.shifts.concat(S.plan);host.innerHTML=calCard(list,mine);if(mine){void refreshCalendarNet();const upcoming=$('#pl_list');if(upcoming)upcoming.innerHTML=planRows(true);}}
 function calPick(d){S.cd=S.cd==d?null:d;renderHomeCalendar()}
 const validPhColor=c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c);
 const PHC=["#B8DDD0", "#BDD7ED", "#D0C4E8", "#EAC1CD", "#F2C9B0", "#F0E2AA", "#CEDDAE", "#AEDADD", "#C4C9E2", "#DDCDBB"];
@@ -2016,7 +2033,7 @@ function calCard(list0,mine){const M=calSrc(list0,mine),list=M.list;const t=tj()
  const actual=monthShifts.filter(s=>!s.planning&&['confirmed','pending'].includes(s.status));
  const net=actual.reduce((total,s)=>{const amount=Number(s.amount)||0;return total+(mine&&!s.incoming?netShiftWork(amount,amount,s.id,isSubSh(s),owed):amount)},0);
  const monthSummary=`${pn(monthShifts.length)} شیفت · ${fh(monthShifts.reduce((total,s)=>total+(Number(s.hours)||0),0))}`;
- const monthAmount=`${mine?'کارکرد خالص':'کارکرد'}: ${fmt(net)} ${RL()}`;
+ const monthAmount=mine?calendarNetLabel(c):`کارکرد: ${fmt(net)} ${RL()}`;
  monthShifts.forEach(s=>{const d=+s.shift_date.split('/')[2];let x=calSt(s);if(!M.single&&x!='n')x='';(by[d]=by[d]||[]).push(s);if(st[d]==null||rk[x]>rk[st[d]])st[d]=x});
  const cells=calendarDayGrid(wd,Array.from({length:n},(_,i)=>{const d=i+1;return {day:d,cls:`${st[d]||''} ${S.cd==d?'sel':''} ${(c[0]==t[0]&&c[1]==t[1]&&d==t[2])?'tdy':''} ${(c[0]<t[0]||(c[0]==t[0]&&(c[1]<t[1]||(c[1]==t[1]&&d<t[2]))))?'pst':''}`,attrs:`onclick="calPick(${d})"`,mark:calDots(by[d],M.multi)}}));
  const tm=x=>x?String(x).slice(0,5):'',sel=S.cd&&by[S.cd]?`<div class="dls"><div class="dh">${pn(S.cd)} ${MN[c[1]-1]}</div>${by[S.cd].slice().sort((a,b)=>tm(b.start_time).localeCompare(tm(a.start_time))).map(s=>{const t1=tm(s.start_time),t2=tm(s.end_time),tt=t1&&t2?` · ${t1}–${t2}`:'';return `<div class="dr"><div class="dm"><b class="dn">${M.multi?`<i class="pdt" data-p="${s.calendar_key||s.pharmacy_id}" style="background:${phCol(s.calendar_key||s.pharmacy_id)}"></i>${esc(s.planning||s.incoming?s.pharmacy_name||'جایگزینی دریافتی':phNm(s.pharmacy_id))}`:esc(s.incoming?s.pharmacy_name||'جایگزینی دریافتی':s.pharmacist_name)}</b><small class="mu">${M.multi?esc(s.pharmacist_name)+' · ':''}${fh(s.hours)}${tt}</small></div><div class="dv"><b>${fmt(s.amount)}</b><span class="b ${s.status}">${s.planning?planningLabel(s):ST[s.status]}</span></div></div>`}).join('')}</div>`:'';
@@ -2027,8 +2044,41 @@ function shF(s){const f=S.sf||'all';return f=='all'||(f=='settled'?shSt(s)=='s':
 const todK=()=>{const x=tj();return `${x[0]}/${pad(x[1])}/${pad(x[2])}`};
 const stL=s=>{const x=shSt(s);return s.status=='rejected'||s.status=='voided'?['x',ST[s.status]]:[x,x=='s'?'تسویه‌شده':ST[s.status]]};
 const jd=s=>{const q=s.split('/');return `${pn(+q[2])} ${MN[+q[1]-1]}`};
-function nextCard(list){const L=list.filter(s=>s.status!='voided'&&s.status!='rejected').concat(upcomingPlanningRows()),k=todK(),up=L.filter(s=>s.status==='planned'&&shiftMinute(s.shift_gdate,s.start_time)>tehranMinute()).sort((a,b)=>(a.shift_date+' '+a.start_time)<(b.shift_date+' '+b.start_time)?-1:1)[0],
- s=up||L.slice().sort((a,b)=>(a.shift_date+' '+a.start_time)<(b.shift_date+' '+b.start_time)?1:-1)[0];if(!s)return '';const z=s.planning?['n',planningLabel(s)]:stL(s),P=S.me.role=='pharmacist';
+function allMyHomeRows(list=[]){
+ const rows=[...list,...(S.calAll||[]),...upcomingPlanningRows(false)].filter(r=>r.pharmacist_id===S.me.id&&!['voided','rejected'].includes(r.status)&&!r.financial_voided&&(!r.planning||r.planning_state==='accepted')&&(!r.shift_gdate||r.status!=='planned'||r.incoming||S.ms.some(m=>m.pharmacy_id===r.pharmacy_id&&!m.ended_at)));
+ return [...new Map(rows.map(r=>[(r.planning?'plan:':'shift:')+r.id+':'+!!r.incoming,r])).values()];
+}
+function nextFutureRow(list){const now=tehranMinute();return list.filter(s=>s.status==='planned'&&shiftMinute(s.shift_gdate,s.start_time)>now).sort((a,b)=>shiftMinute(a.shift_gdate,a.start_time).localeCompare(shiftMinute(b.shift_gdate,b.start_time)))[0];}
+function homeUpcomingRows(own){
+ const rows=own?allMyHomeRows(S.plan||[]):[...(S.plan||[]),...upcomingPlanningRows()];
+ const now=tehranMinute(),hidden=own&&calMulti()?calHid():[];
+ return [...new Map(rows.filter(s=>s.status==='planned'&&shiftMinute(s.shift_gdate,s.start_time)>now&&!hidden.includes(String(s.calendar_key||s.pharmacy_id))).map(r=>[(r.planning?'plan:':'shift:')+r.id+':'+!!r.incoming,r])).values()].sort((a,b)=>shiftMinute(a.shift_gdate,a.start_time).localeCompare(shiftMinute(b.shift_gdate,b.start_time)));
+}
+let calendarNetRequest=null;
+function calendarNetKey(c){return JSON.stringify([S.me?.id,S._lt,...c]);}
+function calendarNetLabel(c){
+ const now=tj('Asia/Tehran'),label=c[0]*12+c[1]>=now[0]*12+now[1]?'کارکرد پیش‌بینی‌شده':'کارکرد خالص';
+ const entry=calendarNetRequest;
+ if(!entry||entry.key!==calendarNetKey(c)||entry.state!==S||!entry.rows)return label+': '+(S.offlineOnly||entry?.error&&entry.key===calendarNetKey(c)?'در دسترس نیست':'در حال محاسبه…');
+ const hidden=calMulti()?calHid():[],rows=entry.rows.filter(r=>!hidden.includes(r.calendar_key)),future=label==='کارکرد پیش‌بینی‌شده';
+ const total=rows.reduce((sum,r)=>sum+Number(future?r.projected_net:r.actual_net),0);
+ const due=rows.reduce((sum,r)=>sum+Number(r.unreported||0),0);
+ return label+': '+fmt(total)+' '+RL()+(due?' · '+pn(due)+' نتیجهٔ ثبت‌نشده':'');
+}
+async function refreshCalendarNet(){
+ const c=(S.cm||tj().slice(0,2)).slice(),key=calendarNetKey(c),target=$('.home-calendar .calendar-month-amount')||$('.no-pharmacy-calendar .calendar-month-amount')||$('.calendar-month-amount');
+ if(!target||S.offlineOnly||!navigator.onLine||S.me?.role!=='pharmacist')return;
+ let entry=calendarNetRequest;
+ if(!entry||entry.key!==key||entry.state!==S||entry.error){
+  const bounds=planningMonthBounds(c);
+  entry={key,state:S,promise:Promise.resolve(sb.rpc('phase1_calendar_net_projection',{p_from:bounds.from,p_until:bounds.until})).then(({data,error})=>{if(error)throw error;return data||[]})};
+  calendarNetRequest=entry;
+ }
+ try{entry.rows=await entry.promise;}catch{entry.error=true}
+ if(target.isConnected&&calendarNetRequest===entry&&entry.state===S&&calendarNetKey(S.cm||tj().slice(0,2))===key)target.textContent=calendarNetLabel(c);
+}
+function nextCard(list){const P=S.me.role==='pharmacist',L=P?allMyHomeRows(list):list.filter(s=>s.status!='voided'&&s.status!='rejected').concat(upcomingPlanningRows()),up=nextFutureRow(L),
+ s=up||L.filter(r=>shiftMinute(r.shift_gdate,r.start_time)<=tehranMinute()).sort((a,b)=>(a.shift_date+' '+a.start_time)<(b.shift_date+' '+b.start_time)?1:-1)[0];if(P&&(S.planningUpcomingError||S.calAllError)&&!S.offlineOnly)return '<div class="card mu">شیفت بعدی همهٔ داروخانه‌ها قابل دریافت نیست. صفحه را تازه کنید.</div>';if(!s)return '';const z=s.planning?['n',planningLabel(s)]:stL(s);
  return `<div class="card nx"><div class="ml">${up?'شیفت بعدی':'آخرین شیفت'}</div><div class="r"><b>${P?`${jd(s.shift_date)} · <bdi dir="rtl">${s.start_time}–${s.end_time}</bdi>`:esc(s.pharmacist_name)}</b><b>${fmt(s.amount)} <small>${RL()}</small></b></div><div class="r"><small>${P?`${esc(s.pharmacy_name||phNm(s.pharmacy_id)||curP()?.name||'')} · ${fh(s.hours)}${s.substitute_name?' · جایگزین: '+esc(s.substitute_name):''}`:`${jd(s.shift_date)} · <bdi dir="rtl">${s.start_time}–${s.end_time}</bdi> · ${fh(s.hours)}`}</small><span class="st ${z[0]}">${z[1]}</span></div></div>`}
 function weekCard(list){const L=list.filter(s=>s.status!='voided'&&s.status!='rejected'),now=new Date(),w0=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(now.getDay()+1)%7),
  f=new Intl.DateTimeFormat('en-u-ca-persian',{year:'numeric',month:'numeric',day:'numeric'});let cells='',pc=0,all=0,ns=0;
@@ -2058,10 +2108,11 @@ function upcomingMoreRow(label,action=''){
  return `<div class="gc upcoming-more"><button type="button" class="clean-row"${action?` onclick="${action}"`:''}><span>${label}</span><span class="row-chevron">${uiChevron()}</span></button></div>`;
 }
 
-function planRows(own){const L=[...(own?S.plan.filter(s=>s.pharmacist_id==S.me.id):S.plan),...upcomingPlanningRows()].filter((s,i,a)=>a.findIndex(x=>x.id===s.id)===i).sort((a,b)=>a.shift_date<b.shift_date?-1:a.shift_date>b.shift_date?1:(a.start_time<b.start_time?-1:1));
- if(!L.length)return '<div class="card mu" style="margin-bottom:12px">برنامه‌ای ثبت نشده. در «ثبت شیفت» نوع «برنامه‌ی شیفت آینده» را انتخاب کنید.</div>';
+function planRows(own){const L=homeUpcomingRows(own);
+  if(S.planningUpcomingError||(own&&S.calAllError))return '<div class="card mu" role="status">شیفت‌های پیش رو کامل بارگذاری نشدند. صفحه را تازه کنید.</div>';
+ if(!L.length)return '<div class="card mu" style="margin-bottom:12px">شیفت آینده‌ای ثبت نشده است.</div>';
  const V=S.plAll?L:L.slice(0,HOME_SHIFT_PREVIEW_LIMIT);
- return V.map(s=>s.planning?`<button type="button" class="card upcoming-summary" onclick="openUpcomingPlanning('${esc(s.id)}','${esc(s.shift_gdate)}','${esc(s.pharmacy_id)}',${!!s.incoming})"><span class="upcoming-main"><b>${jd(s.shift_date)}${own?'':' · '+esc(s.pharmacist_name)}</b><small class="mu"><bdi dir="ltr">${esc(s.start_time)} – ${esc(s.end_time)}</bdi> · ${fh(s.hours)}${s.incoming?' · جایگزینی دریافتی':''}</small></span><span class="upcoming-amount"><b>${fmt(s.amount)}</b><small class="mu">${RL()}</small></span><span class="row-chevron">${uiChevron()}</span></button>`:`<div class="card plc upcoming-compact" style="--ph-color:${phCol(s.pharmacy_id)}"><b>${jd(s.shift_date)}${own?'':' · '+esc(s.pharmacist_name)}</b><small class="mu"><bdi dir="ltr">${s.start_time}–${s.end_time}</bdi> · ${fh(s.hours)} · ${fmt(s.amount)} ${RL()}${s.substitute_name?' · جایگزین: '+esc(s.substitute_name):''}</small>${own?`<div class="plb"><button class="pib" style="color:var(--ok);border-color:var(--ok)" aria-label="انجام شد" title="انجام شد" onclick="planAsk('${s.id}')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button><button class="pib d" aria-label="حذف" title="حذف" onclick="planDel('${s.id}')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><button class="pib" aria-label="اشتراک‌گذاری" title="اشتراک‌گذاری" onclick="shareTxt('${s.pharmacy_id}','${s.id}')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></button></div>`:''}</div>`).join('')+(!S.plAll&&L.length>HOME_SHIFT_PREVIEW_LIMIT?upcomingMoreRow(`مشاهده همه شیفت‌ها (${pn(L.length)})`,'plMore()'):'')}
+ return V.map(s=>s.planning?`<button type="button" class="card upcoming-summary" onclick="openUpcomingPlanning('${esc(s.id)}','${esc(s.shift_gdate)}','${esc(s.pharmacy_id)}',${!!s.incoming})"><span class="upcoming-main"><b>${jd(s.shift_date)}${own?' · '+esc(s.pharmacy_name||phNm(s.pharmacy_id)||'داروخانه'):' · '+esc(s.pharmacist_name)}</b><small class="mu"><bdi dir="ltr">${esc(s.start_time)} – ${esc(s.end_time)}</bdi> · ${fh(s.hours)}${s.incoming?' · جایگزینی دریافتی':''}</small></span><span class="upcoming-amount"><b>${fmt(s.amount)}</b><small class="mu">${RL()}</small></span><span class="row-chevron">${uiChevron()}</span></button>`:`<div class="card plc upcoming-compact" style="--ph-color:${phCol(s.pharmacy_id)}"><b>${jd(s.shift_date)}${own?' · '+esc(phNm(s.pharmacy_id)||'داروخانه'):' · '+esc(s.pharmacist_name)}</b><small class="mu"><bdi dir="ltr">${s.start_time}–${s.end_time}</bdi> · ${fh(s.hours)} · ${fmt(s.amount)} ${RL()}${s.substitute_name?' · جایگزین: '+esc(s.substitute_name):''}</small>${own&&s.pharmacy_id===S.cur?`<div class="plb">${canResubmitShift(s)?`<button class="pib" onclick="openRejectedShift('${s.id}')">اصلاح</button>`:''}<button class="pib" style="color:var(--ok);border-color:var(--ok)" aria-label="انجام شد" title="انجام شد" onclick="planAsk('${s.id}')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button><button class="pib d" aria-label="حذف" title="حذف" onclick="planDel('${s.id}')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><button class="pib" aria-label="اشتراک‌گذاری" title="اشتراک‌گذاری" onclick="shareTxt('${s.pharmacy_id}','${s.id}')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></button></div>`:''}</div>`).join('')+(!S.plAll&&L.length>HOME_SHIFT_PREVIEW_LIMIT?upcomingMoreRow(`مشاهده همه شیفت‌ها (${pn(L.length)})`,'plMore()'):'')}
 function planCard(own){const L=own?S.plan.filter(s=>s.pharmacist_id==S.me.id):S.plan;if(!L.length&&!own&&!upcomingPlanningRows().length)return'';S.plOwn=!!own;
  return `<div class="gt np">شیفت‌های پیش رو</div><div id="pl_list">${planRows(own)}</div>`}
 function plMore(){S.plAll=true;const html=planRows(S.plOwn);S.plAll=false;openSheet('شیفت‌های پیش رو',html.replace(/<button type="button" class="wide" style="margin-bottom:12px" onclick="plMore\(\)">[^<]*<\/button>/,''))}
@@ -2166,7 +2217,7 @@ function shRows(){const me=S.me.id,PO=curP()?.owner_id,cs=stOpen(),g={},act=s=>s
   const total=`${personal?'جمع ناخالص':'جمع'+(pnm?' '+esc(pnm):'')}: ${fmt(A.reduce((a,s)=>a+(Number(s.amount)||0),0))} ${RL()}`;
   const pending=pend?`<span class="st p mp">${pn(pend)} در انتظار تأیید</span>`:'';
   const head=monthHeader(k,g[k].length,'شیفت',total,op,`shMo(this,'${k}')`,pending);
-  const body=g[k].map(s=>{if(s.incoming)return incomingShiftCard(s);const z=stL(s),b=bal(s),vr=shiftVoidControls(s,b),bt=s.pharmacy_id!==S.cur?'':`${canResubmitShift(s)?`<button class="p" onclick="openRejectedShift('${s.id}')">اصلاح و ارسال مجدد</button>`:''}${!curM()?.ended_at&&act(s)&&s.pharmacist_id==me&&!(b.paid_confirmed+b.paid_pending>0)&&!vr.pending?`<button class="d" onclick="voidS('${s.id}')">ابطال</button>`:''}${cs&&act(s)&&s.status=='confirmed'&&rem(s)>0?`<button class="p" onclick="settleOne('${s.id}')">تسویه شد</button>`:''}${act(s)&&s.pharmacist_id==me?`<button class="shi" aria-label="اشتراک‌گذاری" title="اشتراک‌گذاری" onclick="shareTxt('${s.pharmacy_id}','${s.id}')"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></button>`:''}`;
+  const body=g[k].map(s=>{if(s.incoming)return incomingShiftCard(s);const z=stL(s),b=bal(s),vr=shiftVoidControls(s,b),bt=`${canResubmitShift(s)?`<button class="p" onclick="openRejectedShift('${s.id}')">اصلاح</button>`:''}`+(s.pharmacy_id!==S.cur?'':`${!curM()?.ended_at&&act(s)&&s.pharmacist_id==me&&!(b.paid_confirmed+b.paid_pending>0)&&!vr.pending?`<button class="d" onclick="voidS('${s.id}')">ابطال</button>`:''}${cs&&act(s)&&s.status=='confirmed'&&rem(s)>0?`<button class="p" onclick="settleOne('${s.id}')">تسویه شد</button>`:''}${act(s)&&s.pharmacist_id==me?`<button class="shi" aria-label="اشتراک‌گذاری" title="اشتراک‌گذاری" onclick="shareTxt('${s.pharmacy_id}','${s.id}')"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></button>`:''}`);
   return shiftWorkCard(s,personal?(phNm(s.pharmacy_id)||s.pharmacist_name):s.pharmacist_name,z,`${isSubSh(s)?`<small class="shift-context">${S.me.role==='pharmacist'?'جایگزین: ':'جایگزین: '}${esc(s.substitute_name)}${S.me.role==='pharmacist'?' · خارج از کارکرد شخصی':''}</small>`:''}
   ${(personal?S.ms.find(m=>m.pharmacy_id===s.pharmacy_id)?.pharmacies.owner_id:PO)&&s.status=='confirmed'?`<small>پرداخت تأییدشده: <bdi>${fmt(b.paid_confirmed)} ${RL()}</bdi></small>${b.paid_pending?`<small>پرداخت در انتظار تأیید: <bdi>${fmt(b.paid_pending)} ${RL()}</bdi></small>`:''}`:''}${s.reject_reason?`<small>${esc(s.reject_reason)}</small>`:''}${s.void_reason?`<small>${esc(s.void_reason)}</small>`:''}${vr.label}`,bt+vr.action)}).join('');
   return `<div class="smo ${op?'open':''}" data-mk="${k}">${head}<div class="cw ${op?'open':''}" ${op?'':'inert'}><div class="mb">${body}</div></div></div>`}).join('');
@@ -3960,19 +4011,19 @@ function openShift(editing=null){if((S.offlineOnly||!navigator.onLine)&&(editing
  const pharmacies=S.offlineOnly||!navigator.onLine?active.filter(m=>!m.pharmacies.owner_id):active;
  const pharmacy=editing?.pharmacy_id||(pharmacies.some(m=>m.pharmacy_id===S.cur)?S.cur:pharmacies[0]?.pharmacy_id);
  if(!pharmacy)return msg('داروخانهٔ فعالی برای ثبت شیفت وجود ندارد.',1);
- const pharmacyRow=!editing&&pharmacies.length>1
+ const pharmacyRow=pharmacies.length>1
   ?pharmacyPickerRow('f_pharmacy',pharmacies.map(m=>[m.pharmacy_id,m.pharmacies.name]),pharmacy,'shiftPharmacyChanged()')
   :`<div class="srow shift-pharmacy-row"><span class="k">داروخانه</span><b class="v">${esc(phNm(pharmacy))}</b><input type="hidden" id="f_pharmacy" value="${esc(pharmacy)}"></div>`;
  const hr=phRate(pharmacy);
  const amtBlk=`<div id="f_locked" hidden><div class="gc"><div class="srow"><span class="k">نرخ ساعتی داروخانه برای این تاریخ</span><b id="f_hourly_rate"></b></div></div></div>
  <div id="f_manual"><div class="gc"><div class="srow sg">${segHtml('seg_fm',[['total','مبلغ کل شیفت'],['hourly','نرخ هر ساعت']],hr?'hourly':'total','fmGo')}</div>
  <div class="srow"><span class="k">مبلغ (${RL()})</span><input id="f_r" inputmode="numeric" dir="ltr" oninput="this.value=this.value?fmtN(num(this.value)):'';prev()"></div></div></div>`;
- openSheet(editing?'اصلاح و ارسال مجدد شیفت':'ثبت شیفت',`<div class="np"><input type="hidden" id="f_edit_id" value="${esc(editing?.id||'')}">
+ openSheet(editing?'اصلاح شیفت':'ثبت شیفت',`<div class="np"><input type="hidden" id="f_edit_id" value="${esc(editing?.id||'')}">
  <select id="f_k" hidden><option value="done">done</option><option value="plan">plan</option></select>
  <select id="f_m" hidden><option value="total">total</option><option value="hourly">hourly</option></select>
  <div id="f_d" hidden><select>${opt(ys,y)}</select><select>${opt(MN.map((n,i)=>[i+1,n]),mo)}</select><select>${opt([...Array(31)].map((_,i)=>[i+1,i+1]),d)}</select></div>
  <input type="hidden" id="f_s" value="16:00"><input type="hidden" id="f_e" value="00:00">
- <div class="gc">${pharmacyRow}${editing?`<div class="srow"><span class="k">دلیل رد</span><b>${esc(editing.reject_reason||'—')}</b></div>`:`<div class="srow sg">${segHtml('seg_fk',[['done','شیفت انجام‌شده'],['plan','برنامهٔ شیفت آینده']],'done','fkGo')}</div>`}
+ <div class="gc">${pharmacyRow}${editing?(editing.status==='rejected'?`<div class="srow"><span class="k">دلیل رد</span><b>${esc(editing.reject_reason||'—')}</b></div>`:''):`<div class="srow sg">${segHtml('seg_fk',[['done','شیفت انجام‌شده'],['plan','برنامهٔ شیفت آینده']],'done','fkGo')}</div>`}
   <div class="srow tap" onclick="pickDate()"><span class="k">تاریخ</span><b class="v" id="v_d" style="direction:rtl">${fdg(d)} ${MN[mo-1]} ${fdg(y)}</b></div></div>
  <div class="gc"><div class="srow tap" onclick="pickTime('f_s')"><span class="k">ساعت شروع</span><b class="v" id="v_f_s">16:00</b></div>
   <div class="srow tap" onclick="pickTime('f_e')"><span class="k">ساعت پایان</span><b class="v" id="v_f_e">00:00</b></div></div>
@@ -3981,7 +4032,8 @@ function openShift(editing=null){if((S.offlineOnly||!navigator.onLine)&&(editing
  <div class="gc" style="margin-top:12px"><div class="srow"><span class="k">افزودن جایگزین</span><button type="button" class="ios" id="t_sub" onclick="subTg()" aria-label="جایگزین"></button></div>
   <div class="srow xr" id="x_sub"><span class="k">نام جایگزین</span><input id="f_o"></div>
   <div class="srow"><span class="k">توضیحات</span><input id="f_n"></div></div>
- <div class="pv" id="pv"></div><button class="p wide" onclick="saveShift(this)">${editing?'ارسال مجدد برای تأیید':'ذخیره شیفت'}</button></div>`);if(editing){
+ <div class="pv" id="pv"></div><button class="p wide" onclick="saveShift(this)">${editing?'ذخیره اصلاحات':'ذخیره شیفت'}</button></div>`);if(editing){
+  $('#f_k').value=editing.status==='planned'?'plan':'done';
   for(const [id,value] of [['f_s',editing.start_time],['f_e',editing.end_time]]){$('#'+id).value=String(value).slice(0,5);$('#v_'+id).textContent=$('#'+id).value}
   $('#f_m').value=editing.rate_mode||'hourly';segSet($('#seg_fm'),$('#f_m').value==='total'?0:1);
   $('#f_r').value=fmtN(dvr($('#f_m').value==='total'?editing.amount:editing.rate));
